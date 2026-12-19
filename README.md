@@ -9,5 +9,6 @@
 ## 만드는 방법
 
 `main`에 코드를 올리면 GitHub Actions(`.github/workflows/build-apk.yml`)가 APK를 만들고 Releases에 올린다.
-서명 키는 저장소 Secrets(`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`)에 둔다.
-같은 키를 계속 써야 덮어 설치할 때 데이터가 남는다.
+서명: 저장소 Secrets에 `SIGNING_PASSWORD` 하나만 둔다. 첫 빌드가 키를 만들어 그 비밀번호로 잠근 뒤
+`signing/release.jks.gpg`로 올린다. 같은 키를 계속 써야 덮어 설치할 때 데이터가 남으므로,
+이 파일과 비밀번호를 지우거나 바꾸지 않는다.

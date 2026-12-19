@@ -10,6 +10,11 @@ on:
 permissions:
   contents: write
 
+# 두 빌드가 동시에 돌며 키를 두 번 만들지 않게 한다.
+concurrency:
+  group: build-apk
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -23,22 +28,39 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: 서명 키 꺼내기
+      # 서명 키: 저장소 Secrets의 SIGNING_PASSWORD 하나만 쓴다.
+      # 첫 빌드에서 키를 만들고, 그 비밀번호로 잠가(gpg) signing/release.jks.gpg로 저장소에 올린다.
+      # 그 뒤로는 같은 키를 풀어 써서, 덮어 설치해도 데이터가 남는다.
+      - name: 서명 키 준비
         env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
         run: |
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
-            echo "KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
-          else
-            echo "::warning::서명 키(KEYSTORE_BASE64)가 없어 서명 없는 APK를 만든다. 이 APK는 폰에 설치되지 않는다."
+          if [ -z "$SIGNING_PASSWORD" ]; then
+            echo "::warning::SIGNING_PASSWORD가 없어 서명 없는 APK를 만든다. 이 APK는 폰에 설치되지 않는다."
+            exit 0
           fi
+          KS="$RUNNER_TEMP/release.jks"
+          if [ -f signing/release.jks.gpg ]; then
+            printf '%s' "$SIGNING_PASSWORD" | gpg --batch --yes --quiet --pinentry-mode loopback --passphrase-fd 0 -o "$KS" -d signing/release.jks.gpg
+          else
+            keytool -genkeypair -keystore "$KS" -storetype PKCS12 -alias dday -keyalg RSA -keysize 4096 -validity 36500 \
+              -storepass:env SIGNING_PASSWORD -dname "CN=dday-museum"
+            mkdir -p signing
+            printf '%s' "$SIGNING_PASSWORD" | gpg --batch --yes --quiet --pinentry-mode loopback --passphrase-fd 0 \
+              --symmetric --cipher-algo AES256 -o signing/release.jks.gpg "$KS"
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add signing/release.jks.gpg
+            git commit -m "서명 키 추가 (비밀번호로 잠금)"
+            git push
+          fi
+          echo "KEYSTORE_PATH=$KS" >> "$GITHUB_ENV"
 
       - name: APK 만들기
         env:
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEYSTORE_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+          KEY_ALIAS: dday
         run: ./gradlew --no-daemon assembleRelease
 
       - name: 파일 이름 정리
