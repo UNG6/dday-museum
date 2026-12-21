@@ -2,6 +2,7 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("org.jetbrains.kotlin.plugin.serialization")
 }
 
 // 서명 키는 GitHub 저장소 비밀(Secrets)에서 받는다. 키가 없으면(내 컴퓨터 등) 서명 없이 만든다.
@@ -48,12 +49,37 @@ android {
     buildFeatures {
         compose = true
     }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
 }
+
+// 화면 배치 기준(design/layout.json)을 앱에 같이 넣는다.
+val copyLayout by tasks.registering(Copy::class) {
+    from(rootProject.file("design/layout.json"))
+    into(layout.buildDirectory.dir("generated/layoutAssets"))
+}
+android.sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/layoutAssets"))
+tasks.named("preBuild") { dependsOn(copyLayout) }
 
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
     implementation(composeBom)
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
+    implementation("androidx.navigation:navigation-compose:2.8.5")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
+    implementation("io.coil-kt:coil-compose:2.7.0")
+    implementation("io.coil-kt:coil-gif:2.7.0")
+    implementation("androidx.media3:media3-exoplayer:1.5.1")
+
+    testImplementation("junit:junit:4.13.2")
+    // 화면 미리보기 그림(폰 없이 컴퓨터에서 화면을 그려 확인)
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
