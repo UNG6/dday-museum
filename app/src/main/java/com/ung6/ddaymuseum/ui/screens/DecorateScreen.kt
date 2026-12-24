@@ -69,6 +69,8 @@ import com.ung6.ddaymuseum.data.ImportedMedia
 import com.ung6.ddaymuseum.logic.DDayCalc
 import com.ung6.ddaymuseum.ui.BackgroundLayer
 import com.ung6.ddaymuseum.ui.Chip
+import com.ung6.ddaymuseum.ui.ChipRow
+import com.ung6.ddaymuseum.ui.Segmented
 import com.ung6.ddaymuseum.ui.DecoratedDDayText
 import com.ung6.ddaymuseum.ui.Fonts
 import com.ung6.ddaymuseum.ui.Ink
@@ -204,7 +206,7 @@ fun DecorateScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Pill("취소", onCancel)
-            Text("꾸미기", fontSize = Size.title, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+            Text("꾸미기 · ${d.name}", maxLines = 1, fontSize = Size.title, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
             Pill(if (busy) "불러오는 중" else "저장", { if (!busy) onSave(decor) }, primary = true)
         }
 
@@ -215,7 +217,7 @@ fun DecorateScreen(
                 .fillMaxWidth()
                 .fillMaxHeight(((100f - sheet.y) / 100f).coerceIn(0.3f, 0.6f))
                 .clip(RoundedCornerShape(topStart = sheet.r.dp, topEnd = sheet.r.dp))
-                .background(Color(0xFF1B1924).copy(alpha = 0.6f + sheet.pa * 0.4f))
+                .background(Ink.sheet.copy(alpha = 0.6f + sheet.pa * 0.4f))
                 .windowInsetsPadding(WindowInsets.navigationBars)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
@@ -238,37 +240,6 @@ fun DecorateScreen(
             }
         }
     }
-}
-
-@Composable
-private fun Segmented(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(Ink.chip)
-            .padding(4.dp),
-    ) {
-        labels.forEachIndexed { i, l ->
-            Box(
-                Modifier
-                    .weight(1f)
-                    .heightIn(min = 40.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(if (i == selected) Ink.chipOn else Color.Transparent)
-                    .clickable(role = Role.Tab) { onSelect(i) },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(l, fontSize = Size.body, fontWeight = if (i == selected) FontWeight.SemiBold else FontWeight.Normal, color = if (i == selected) Color(0xFF111111) else Ink.text)
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ChipRow(content: @Composable () -> Unit) {
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) { content() }
 }
 
 @Composable
@@ -314,7 +285,7 @@ private fun mmss(ms: Long): String {
 private fun ColumnScope.BgTab(decor: Decor, set: (Decor) -> Unit, onPickImage: () -> Unit, onPickVideo: () -> Unit) {
     val b = decor.bg
     fun bg(change: (com.ung6.ddaymuseum.data.Background) -> com.ung6.ddaymuseum.data.Background) = set(decor.copy(bg = change(b)))
-    SectionLabel("배경")
+    SectionLabel("홈 화면 뒤에 깔리는 그림")
     ChipRow {
         Chip("사진·GIF", b.type == BgType.IMAGE || b.type == BgType.GIF, onPickImage)
         Chip("영상", b.type == BgType.VIDEO, onPickVideo)
@@ -361,7 +332,7 @@ private fun ColumnScope.BgTab(decor: Decor, set: (Decor) -> Unit, onPickImage: (
                 )
             }
         }
-        BgType.NONE -> Unit
+        BgType.NONE -> Text("지금은 배경이 없어요. 위에서 사진·GIF나 영상을 고르면 홈 화면 배경이 되고, 단색·그라데이션도 고를 수 있어요.", fontSize = Size.body, color = Ink.sub, modifier = Modifier.padding(vertical = 8.dp))
     }
     if (b.type != BgType.NONE) {
         LabeledSlider("흐림", b.blur, 0f..1f, "${(b.blur * 100).toInt()}") { x -> bg { it.copy(blur = x) } }
@@ -373,6 +344,7 @@ private fun ColumnScope.BgTab(decor: Decor, set: (Decor) -> Unit, onPickImage: (
 private fun ColumnScope.TextTab(decor: Decor, data: AppData, set: (Decor) -> Unit, onAddFont: () -> Unit) {
     val t = decor.text
     fun tx(change: (com.ung6.ddaymuseum.data.TextDecor) -> com.ung6.ddaymuseum.data.TextDecor) = set(decor.copy(text = change(t)))
+    Text("홈에 크게 보이는 D-day 글자를 꾸며요. 화면의 글자를 끌어서 옮기고, 두 손가락으로 키우거나 기울여요.", fontSize = Size.sub, color = Ink.sub)
     SectionLabel("글씨체")
     val current = t.font.ifEmpty { data.settings.appFont }
     ChipRow {

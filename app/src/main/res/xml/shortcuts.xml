@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 앱 아이콘을 길게 누르면 나오는 바로가기 -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="add" android:enabled="true" android:icon="@android:drawable/ic_input_add" android:shortcutShortLabel="@string/shortcut_add">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.ung6.ddaymuseum" android:targetClass="com.ung6.ddaymuseum.MainActivity">
+            <extra android:name="route" android:value="edit/new" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="cal" android:enabled="true" android:icon="@android:drawable/ic_menu_my_calendar" android:shortcutShortLabel="@string/shortcut_cal">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.ung6.ddaymuseum" android:targetClass="com.ung6.ddaymuseum.MainActivity">
+            <extra android:name="route" android:value="cal" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="museum" android:enabled="true" android:icon="@android:drawable/ic_menu_gallery" android:shortcutShortLabel="@string/shortcut_museum">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.ung6.ddaymuseum" android:targetClass="com.ung6.ddaymuseum.MainActivity">
+            <extra android:name="route" android:value="mus" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="news" android:enabled="true" android:icon="@android:drawable/ic_popup_reminder" android:shortcutShortLabel="@string/shortcut_news">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.ung6.ddaymuseum" android:targetClass="com.ung6.ddaymuseum.MainActivity">
+            <extra android:name="route" android:value="news" />
+        </intent>
+    </shortcut>
+</shortcuts>

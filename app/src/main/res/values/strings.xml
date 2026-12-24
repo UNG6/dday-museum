@@ -1,4 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">D-day 박물관</string>
+    <string name="widget_desc">꾸민 D-day를 홈 화면에. 크기를 바꿀 수 있어요.</string>
+    <string name="wallpaper_desc">꾸민 D-day 배경과 글자를 바탕화면으로.</string>
+    <string name="wallpaper_name">D-day 라이브 배경화면</string>
+    <string name="shortcut_add">D-day 추가</string>
+    <string name="shortcut_museum">클립 박물관</string>
+    <string name="shortcut_news">새 소식</string>
+    <string name="shortcut_cal">달력</string>
 </resources>

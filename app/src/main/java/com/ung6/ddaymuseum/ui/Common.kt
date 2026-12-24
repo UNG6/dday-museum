@@ -17,6 +17,14 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -114,7 +122,7 @@ fun Chip(text: String, selected: Boolean, onClick: () -> Unit, outlined: Boolean
                 .padding(horizontal = 14.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text(text, fontSize = Size.sub, color = if (selected) Color(0xFF111111) else Ink.text, maxLines = 1)
+            Text(text, fontSize = Size.sub, color = if (selected) Ink.onChipOn else Ink.text, maxLines = 1)
         }
     }
 }
@@ -149,7 +157,7 @@ fun Pill(
                 fontSize = Size.body,
                 fontWeight = FontWeight.SemiBold,
                 color = when {
-                    primary -> Color(0xFF111111)
+                    primary -> Ink.onChipOn
                     danger -> Ink.danger
                     else -> Ink.text
                 },
@@ -165,10 +173,10 @@ fun Badge(text: String, light: Boolean = true) {
         text,
         fontSize = Size.badge,
         fontWeight = FontWeight.SemiBold,
-        color = if (light) Color(0xFF111111) else Ink.text,
+        color = if (light) Ink.onChipOn else Ink.text,
         modifier = Modifier
             .clip(RoundedCornerShape(50))
-            .background(if (light) Color(0xD9FFFFFF) else Ink.chip)
+            .background(if (light) Ink.chipOn else Ink.chip)
             .padding(horizontal = 7.dp, vertical = 1.dp),
     )
 }
@@ -216,7 +224,7 @@ fun Stack(modifier: Modifier = Modifier, gap: Dp = 12.dp, content: @Composable C
 
 // ---------- 아이콘 (에디터와 같은 선 아이콘) ----------
 
-enum class Icon { HOME, BACK, PLUS, GEAR, HOURGLASS, CALENDAR, MUSEUM, FRAME, HANDLE, CHECK }
+enum class Icon { HOME, BACK, NEXT, PLUS, GEAR, HOURGLASS, CALENDAR, MUSEUM, FRAME, HANDLE, CHECK, GRID, PLAY, CLOSE }
 
 @Composable
 fun IconButton(icon: Icon, label: String, onClick: () -> Unit, tint: Color = Ink.text) {
@@ -240,6 +248,10 @@ fun LineIcon(icon: Icon, tint: Color, size: Dp) {
         when (icon) {
             Icon.HOME -> path(tint, st) { moveTo(.15f, .48f); lineTo(.5f, .18f); lineTo(.85f, .48f); moveTo(.25f, .4f); lineTo(.25f, .84f); lineTo(.75f, .84f); lineTo(.75f, .4f) }
             Icon.BACK -> path(tint, st) { moveTo(.62f, .18f); lineTo(.3f, .5f); lineTo(.62f, .82f) }
+            Icon.NEXT -> path(tint, st) { moveTo(.38f, .18f); lineTo(.7f, .5f); lineTo(.38f, .82f) }
+            Icon.GRID -> for (gx in listOf(.18f, .54f)) for (gy in listOf(.18f, .54f)) drawRoundRect(tint, p(gx, gy), GSize(s * .28f, s * .28f), CornerRadius(s * .05f), style = st)
+            Icon.PLAY -> path(tint, st) { moveTo(.34f, .2f); lineTo(.8f, .5f); lineTo(.34f, .8f); close() }
+            Icon.CLOSE -> { line(p(.24f, .24f), p(.76f, .76f)); line(p(.76f, .24f), p(.24f, .76f)) }
             Icon.PLUS -> { line(p(.5f, .18f), p(.5f, .82f)); line(p(.18f, .5f), p(.82f, .5f)) }
             Icon.CHECK -> path(tint, st) { moveTo(.2f, .52f); lineTo(.42f, .74f); lineTo(.82f, .28f) }
             Icon.HANDLE -> { for (y in listOf(.36f, .5f, .64f)) line(p(.25f, y), p(.75f, y)) }
@@ -287,4 +299,66 @@ private class UnitPath(val s: Float) {
 private fun DrawScope.path(tint: Color, st: Stroke, build: UnitPath.() -> Unit) {
     val u = UnitPath(size.minDimension).apply(build)
     drawPath(u.path, tint, style = st)
+}
+
+/** 여러 개 중 하나 고르기(탭처럼). */
+@Composable
+fun Segmented(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(Ink.chip)
+            .padding(4.dp),
+    ) {
+        labels.forEachIndexed { i, l ->
+            Box(
+                Modifier
+                    .weight(1f)
+                    .heightIn(min = 40.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(if (i == selected) Ink.chipOn else Color.Transparent)
+                    .clickable(role = Role.Tab) { onSelect(i) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(l, fontSize = Size.body, fontWeight = if (i == selected) FontWeight.SemiBold else FontWeight.Normal, color = if (i == selected) Ink.onChipOn else Ink.text, maxLines = 1)
+            }
+        }
+    }
+}
+
+/** 칩을 가로로 늘어놓고 넘치면 옆으로 민다. */
+@Composable
+fun ChipRow(content: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { content() }
+}
+
+@Composable
+fun inputColors() = OutlinedTextFieldDefaults.colors(
+    focusedBorderColor = Ink.accent,
+    unfocusedBorderColor = Ink.faint,
+    cursorColor = Ink.text,
+    focusedTextColor = Ink.text,
+    unfocusedTextColor = Ink.text,
+)
+
+/** 한 줄 입력칸. */
+@Composable
+fun Input(value: String, onChange: (String) -> Unit, hint: String, modifier: Modifier = Modifier, number: Boolean = false, singleLine: Boolean = true) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        placeholder = { Text(hint, fontSize = Size.body, color = Ink.faint, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        singleLine = singleLine,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done, keyboardType = if (number) KeyboardType.Number else KeyboardType.Text),
+        textStyle = TextStyle(fontSize = Size.body, color = Ink.text),
+        colors = inputColors(),
+        modifier = modifier.fillMaxWidth(),
+    )
+}
+
+/** 작은 안내 글. */
+@Composable
+fun Hint(text: String, modifier: Modifier = Modifier) {
+    Text(text, fontSize = Size.sub, color = Ink.sub, modifier = modifier.padding(vertical = 4.dp))
 }

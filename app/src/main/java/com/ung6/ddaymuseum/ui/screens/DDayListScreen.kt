@@ -138,6 +138,7 @@ fun DDayListScreen(
             items = shown,
             canReorder = sort == SortMode.MANUAL && filter == Filter.ALL,
             onMove = onMove,
+            key = { it.id },
         ) { d, handle ->
             DDayRow(d, views.getValue(d.id).label, views.getValue(d.id).dateText, d.id == data.representativeId, listSpec.pa, handle) { onOpen(d.id) }
         }
@@ -169,7 +170,7 @@ private fun DDayRow(d: DDay, label: String, date: String, isRep: Boolean, pa: Fl
             Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
                 Text(d.name, fontSize = Size.body18, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (isRep) { Badge("대표"); Box(Modifier.size(6.dp)) }
+                    if (isRep) { Badge("홈"); Box(Modifier.size(6.dp)) }
                     Text(date, fontSize = Size.sub, color = Ink.sub, maxLines = 1)
                 }
             }
@@ -180,11 +181,13 @@ private fun DDayRow(d: DDay, label: String, date: String, isRep: Boolean, pa: Fl
 
 /** 손잡이를 길게 눌러 끌면 순서가 바뀐다. */
 @Composable
-private fun ReorderableList(
-    items: List<DDay>,
+fun <T> ReorderableList(
+    items: List<T>,
     canReorder: Boolean,
     onMove: (String, String) -> Unit,
-    row: @Composable (DDay, Modifier) -> Unit,
+    key: (T) -> String,
+    footer: @Composable () -> Unit = {},
+    row: @Composable (T, Modifier) -> Unit,
 ) {
     var dragId by remember { mutableStateOf<String?>(null) }
     var dragY by remember { mutableFloatStateOf(0f) }
@@ -192,14 +195,15 @@ private fun ReorderableList(
     val gap = 10.dp
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         items.forEachIndexed { index, d ->
-            val dragging = dragId == d.id
-            val handle = if (!canReorder) Modifier else Modifier.pointerInput(d.id, items) {
+            val id = key(d)
+            val dragging = dragId == id
+            val handle = if (!canReorder) Modifier else Modifier.pointerInput(id, items) {
                 detectDragGesturesAfterLongPress(
-                    onDragStart = { dragId = d.id; dragY = 0f },
+                    onDragStart = { dragId = id; dragY = 0f },
                     onDragEnd = {
                         val step = rowH + gap.toPx()
                         val target = (index + (dragY / step).roundToInt()).coerceIn(0, items.lastIndex)
-                        if (target != index) onMove(d.id, items[target].id)
+                        if (target != index) onMove(id, key(items[target]))
                         dragId = null; dragY = 0f
                     },
                     onDragCancel = { dragId = null; dragY = 0f },
@@ -218,6 +222,7 @@ private fun ReorderableList(
                     .clip(RoundedCornerShape(12.dp)),
             ) { row(d, handle) }
         }
+        footer()
         VGap(24.dp)
     }
 }

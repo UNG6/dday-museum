@@ -65,7 +65,8 @@ object DDayCalc {
             target = target,
             diff = diff,
             label = fill(template, vars),
-            caption = if (diff >= 0) "${d.name}까지" else d.name,
+            // '~까지'는 아직 남았을 때만. 당일·지난 뒤에는 이름만.
+            caption = if (diff > 0) "${d.name}까지" else d.name,
             dateText = dateText(target),
             percent = pct,
         )
@@ -108,6 +109,7 @@ object DDayCalc {
         return mapOf(
             "이름" to d.name,
             "N" to n.toString(),
+            "날수" to n.toString(),
             "날짜" to "${target.year}.${target.monthValue}.${target.dayOfMonth}",
             "요일" to dayName(target.dayOfWeek),
             "주" to weeksText,
@@ -142,6 +144,24 @@ object DDayCalc {
     fun dateText(d: LocalDate) = "${d.year}년 ${d.monthValue}월 ${d.dayOfMonth}일 ${dayName(d.dayOfWeek)}"
 
     /** 기본 문구 고르기용 목록(기능 상세의 기본 문구). */
+    /** 문구 고르기: 날 전·당일·지난 뒤마다 고를 수 있는 문구. */
+    val beforePresets = listOf("D-{N}", "{N}일 남음", "{이름}까지 {N}일", "{주} 남음", "{개월} 남음")
+    val onPresets = listOf("D-DAY", "오늘이에요!", "{이름} 당일", "1일째")
+    val afterPresets = listOf("D+{N}", "{N}일째", "{N}일 지남", "{이름} {N}일째", "{개월} 지남")
+
+    /** 자리표를 사람이 읽는 이름으로. */
+    val placeholderNames = listOf(
+        "{이름}" to "이름", "{날수}" to "날 수", "{날짜}" to "날짜", "{요일}" to "요일",
+        "{주}" to "몇 주", "{개월}" to "몇 개월", "{퍼센트}" to "퍼센트",
+    )
+
+    /** 이 D-day에서 문구가 실제로 어떻게 보이는지(diff를 바꿔 미리보기). */
+    fun sample(d: DDay, template: String, diff: Long, today: LocalDate = LocalDate.now()): String {
+        val target = today.plusDays(diff)
+        val pct = d.startDate?.let { percent(parse(it), target, today) }
+        return fill(template, vars(d, target, today, diff, pct))
+    }
+
     val presets = listOf(
         "D-{N}", "{N}일 남음", "{이름}까지 {N}일", "D+{N}", "{N}일째", "{이름} {N}일", "{개월}", "D-DAY",
     )

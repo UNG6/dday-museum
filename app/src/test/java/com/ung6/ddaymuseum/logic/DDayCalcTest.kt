@@ -21,7 +21,12 @@ class DDayCalcTest {
         assertEquals("2027년 11월 18일 목요일", v.dateText)
     }
 
-    @Test fun basicToday() = assertEquals("D-DAY", DDayCalc.view(d("2026-12-20"), today).label)
+    @Test fun basicToday() {
+        val v = DDayCalc.view(d("2026-12-20"), today)
+        assertEquals("D-DAY", v.label)
+        // 당일에는 '수능까지'가 아니라 이름만
+        assertEquals("수능", v.caption)
+    }
 
     @Test fun basicPast() {
         val v = DDayCalc.view(d("2026-12-10"), today)

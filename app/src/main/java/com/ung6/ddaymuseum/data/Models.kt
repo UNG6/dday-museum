@@ -10,7 +10,21 @@ data class AppData(
     val representativeId: String? = null,
     val settings: Settings = Settings(),
     val customFonts: List<CustomFont> = emptyList(),
-    val version: Int = 1,
+    /** 달력 일정. */
+    val events: List<CalEvent> = emptyList(),
+    /** 달력 그림(달마다·1년 한 장). */
+    val calendar: CalendarDecor = CalendarDecor(),
+    /** 클립 박물관 전시물(순서 = 내 순서). */
+    val museum: List<MuseumItem> = emptyList(),
+    /** 박물관 분류. */
+    val categories: List<String> = listOf("기본"),
+    /** 새 소식을 가져오는 채널·바로가기. */
+    val channels: List<Channel> = emptyList(),
+    /** 가져온 새 영상(최근 것만 보관). */
+    val news: List<NewsItem> = emptyList(),
+    /** 위젯 번호 → 보여 줄 D-day id ("" = 대표 따라가기). */
+    val widgets: Map<String, String> = emptyMap(),
+    val version: Int = 2,
 )
 
 @Serializable
@@ -20,6 +34,14 @@ data class Settings(
     /** 앱 전체 글씨체. "system" = 폰 글씨체 따라가기(기본). */
     val appFont: String = FontKeys.SYSTEM,
     val sort: SortMode = SortMode.MANUAL,
+    /** 알림 전체 켜기. */
+    val notify: Boolean = true,
+    /** 라이브 배경화면에 띄울 D-day ("" = 대표). */
+    val wallpaperDDay: String = "",
+    /** 박물관 정렬: "manual" | "new" | "old" | "name" */
+    val museumSort: String = "manual",
+    /** 새 소식 확인 간격(시간). */
+    val newsEveryHours: Int = 6,
 )
 
 @Serializable
@@ -39,6 +61,128 @@ data class DDay(
     val hidden: Boolean = false,
     val decor: Decor = Decor(),
     val createdAt: Long = 0L,
+    val alert: Alert = Alert(),
+    /** 달력 일정에서 만든 D-day면 그 일정 id. */
+    val eventId: String? = null,
+)
+
+/** D-day·일정 알림. */
+@Serializable
+data class Alert(
+    val on: Boolean = false,
+    /** 며칠 전에 알릴지(0 = 당일). */
+    val daysBefore: List<Int> = listOf(0),
+    /** "HH:mm" */
+    val time: String = "09:00",
+    /** 알람처럼 크게(소리·진동 강하게). */
+    val loud: Boolean = false,
+)
+
+@Serializable
+data class CalEvent(
+    val id: String,
+    val name: String,
+    /** yyyy-MM-dd */
+    val date: String,
+    /** "HH:mm", null = 하루 종일 */
+    val time: String? = null,
+    val color: String = "#FFFFFF",
+    val repeat: Repeat = Repeat.NONE,
+    val memo: String = "",
+    /** 날짜 칸에 붙이는 작은 그림 글자(이모지 하나). */
+    val sticker: String = "",
+    /** 알림: 몇 분 전 (null = 없음). */
+    val remindMin: Int? = null,
+    /** 'D-day로 보기'를 켜면 연결된 D-day id. */
+    val ddayId: String? = null,
+)
+
+@Serializable
+enum class CalImageMode {
+    /** 그림 그대로 + 일정 표시만 */
+    AS_IS,
+    /** 그림의 숫자 위에 앱 숫자를 덮기 */
+    COVER,
+    /** 그림은 배경으로만, 앱 달력을 위에 */
+    BG_ONLY,
+}
+
+/** 받은 달력 그림과 맞추는 방법. 격자 칸은 그림에 대한 비율(0~1). */
+@Serializable
+data class CalImage(
+    val file: String,
+    val mode: CalImageMode = CalImageMode.AS_IS,
+    val left: Float = 0.05f,
+    val top: Float = 0.3f,
+    val right: Float = 0.95f,
+    val bottom: Float = 0.95f,
+    /** 그림 달력이 월요일부터 시작하면 true. */
+    val mondayFirst: Boolean = false,
+    /** 줄 수(0 = 그 달에 맞춰 자동). */
+    val rows: Int = 0,
+)
+
+@Serializable
+data class CalendarDecor(
+    /** "yyyy-MM" → 그 달 그림 */
+    val months: Map<String, CalImage> = emptyMap(),
+    /** "yyyy" → 1년 한 장 그림 */
+    val years: Map<String, CalImage> = emptyMap(),
+    /** 모든 달 공통 배경(달 그림이 없을 때). */
+    val bg: Background = Background(),
+    val zoomOnTap: Boolean = true,
+)
+
+@Serializable
+enum class MuseumKind { YOUTUBE, PHOTO, VIDEO, GIF, X, INSTAGRAM, LINK }
+
+@Serializable
+data class MuseumItem(
+    val id: String,
+    val kind: MuseumKind,
+    val title: String,
+    val category: String = "기본",
+    /** 원본 링크(유튜브·X·인스타). */
+    val url: String = "",
+    /** 유튜브 영상 id. */
+    val videoId: String = "",
+    val shorts: Boolean = false,
+    /** 구간(초). end 0 = 끝까지. */
+    val startSec: Float = 0f,
+    val endSec: Float = 0f,
+    /** 앱 안에 복사해 둔 파일(사진·영상·GIF) 또는 썸네일. */
+    val file: String? = null,
+    val thumb: String? = null,
+    val note: String = "",
+    val createdAt: Long = 0L,
+)
+
+@Serializable
+enum class ChannelKind { YOUTUBE, X, INSTAGRAM }
+
+@Serializable
+data class Channel(
+    val id: String,
+    val kind: ChannelKind,
+    val name: String,
+    val url: String,
+    /** 유튜브 채널 id (UC...). */
+    val channelId: String = "",
+    val notify: Boolean = true,
+    val shorts: Boolean = true,
+    val category: String = "기본",
+)
+
+@Serializable
+data class NewsItem(
+    val videoId: String,
+    val channelId: String,
+    val channelName: String,
+    val title: String,
+    /** 올린 시각(epoch ms). */
+    val published: Long,
+    val shorts: Boolean = false,
+    val seen: Boolean = false,
 )
 
 /** 세는 방식. */

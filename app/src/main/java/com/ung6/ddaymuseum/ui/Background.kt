@@ -57,6 +57,7 @@ object Images {
         loader ?: ImageLoader.Builder(context.applicationContext)
             .components {
                 if (Build.VERSION.SDK_INT >= 28) add(ImageDecoderDecoder.Factory()) else add(GifDecoder.Factory())
+                add(coil.decode.VideoFrameDecoder.Factory())
             }
             .build().also { loader = it }
     }

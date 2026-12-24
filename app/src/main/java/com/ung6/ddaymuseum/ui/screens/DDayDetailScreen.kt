@@ -48,9 +48,9 @@ import com.ung6.ddaymuseum.ui.VGap
 import java.time.LocalDate
 
 fun countModeLabel(m: CountMode) = when (m) {
-    CountMode.BASIC -> "기본 (D-)"
-    CountMode.DAY1 -> "당일을 1일로"
-    CountMode.MONTHS -> "주·개월 단위"
+    CountMode.BASIC -> "기본 (D-23, D+5)"
+    CountMode.DAY1 -> "당일을 1일로 (100일째)"
+    CountMode.MONTHS -> "개월로 (3개월 2일)"
 }
 
 fun repeatLabel(r: Repeat) = when (r) {
@@ -89,8 +89,8 @@ fun DDayDetailScreen(
     ) {
         TopBar("D-day", onBack = onBack) { Pill("편집", onEdit) }
         Panel(pa = card.pa, radius = card.r.dp, padding = 16.dp, modifier = Modifier.fillMaxWidth()) {
-            if (isRep) { Badge("대표"); VGap(6.dp) }
-            if (d.hidden) { Badge("숨김", light = false); VGap(6.dp) }
+            if (isRep) { Badge("홈에 크게 떠 있어요"); VGap(6.dp) }
+            if (d.hidden) { Badge("숨김 (목록에서 안 보여요)", light = false); VGap(6.dp) }
             Text(d.name, fontSize = Size.body18)
             Text(v.label, fontSize = Size.hero, fontWeight = FontWeight.Bold, fontFamily = family, lineHeight = 70.sp)
             Text(v.dateText, fontSize = Size.sub, color = Ink.sub)
@@ -106,14 +106,15 @@ fun DDayDetailScreen(
         VGap(12.dp)
         Panel(pa = info.pa, radius = info.r.dp, padding = 12.dp, modifier = Modifier.fillMaxWidth()) {
             SettingRow("세는 방식", countModeLabel(d.countMode) + if (d.repeat != Repeat.NONE) " · ${repeatLabel(d.repeat)}" else "", onEdit)
-            SettingRow("표시 문구", phraseSummary(d), onEdit)
-            SettingRow("알림", "다듬기 단계에서")
-            SettingRow("꾸미기", decorSummary(d), onDecorate)
-            SettingRow("쓰이는 곳", if (isRep) "홈" else "목록만")
+            SettingRow("크게 보이는 글자", phraseSummary(d), onEdit)
+            SettingRow("알림", alertSummary(d), onEdit)
+            SettingRow("배경·글씨 꾸미기", decorSummary(d), onDecorate)
+            SettingRow("홈 큰 칸", if (isRep) "여기 떠 있어요" else "다른 D-day가 떠 있어요")
         }
         VGap(12.dp)
         FlowRow {
-            if (!isRep && !d.hidden) Pill("대표로 두기", onRepresentative, primary = true)
+            if (!isRep && !d.hidden) Pill("홈에 크게 띄우기", onRepresentative, primary = true)
+            Pill("꾸미기", onDecorate)
             Pill(if (d.hidden) "다시 보이기" else "숨기기", { onHidden(!d.hidden) })
             Pill("삭제", { confirm = true }, danger = true)
         }
@@ -133,7 +134,14 @@ fun DDayDetailScreen(
 
 private fun phraseSummary(d: DDay): String {
     val p = d.phrase
-    return if (p.before.isBlank() && p.on.isBlank() && p.after.isBlank()) "기본" else listOf(p.before, p.on, p.after).firstOrNull { it.isNotBlank() } ?: "기본"
+    return if (p.before.isBlank() && p.on.isBlank() && p.after.isBlank()) "기본" else "직접 고름"
+}
+
+private fun alertSummary(d: DDay): String {
+    val a = d.alert
+    if (!a.on) return "끔"
+    val days = a.daysBefore.joinToString(", ") { if (it == 0) "당일" else "${it}일 전" }
+    return "$days ${a.time}" + if (a.loud) " · 알람" else ""
 }
 
 private fun decorSummary(d: DDay): String {

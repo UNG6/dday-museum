@@ -1,68 +1,153 @@
 package com.ung6.ddaymuseum
 
+import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.ung6.ddaymuseum.data.CalEvent
 import com.ung6.ddaymuseum.data.DDay
 import com.ung6.ddaymuseum.data.FontKeys
+import com.ung6.ddaymuseum.logic.Net
 import com.ung6.ddaymuseum.ui.AppTheme
 import com.ung6.ddaymuseum.ui.Fonts
 import com.ung6.ddaymuseum.ui.Ink
-import com.ung6.ddaymuseum.ui.screens.ComingSoonScreen
+import com.ung6.ddaymuseum.ui.screens.CalImageScreen
+import com.ung6.ddaymuseum.ui.screens.CalendarScreen
+import com.ung6.ddaymuseum.ui.screens.ChannelAddScreen
 import com.ung6.ddaymuseum.ui.screens.DDayDetailScreen
 import com.ung6.ddaymuseum.ui.screens.DDayEditScreen
 import com.ung6.ddaymuseum.ui.screens.DDayListScreen
 import com.ung6.ddaymuseum.ui.screens.DecorateScreen
+import com.ung6.ddaymuseum.ui.screens.EventEditScreen
+import com.ung6.ddaymuseum.ui.screens.GalleryScreen
 import com.ung6.ddaymuseum.ui.screens.HomeScreen
+import com.ung6.ddaymuseum.ui.screens.MuseumAddScreen
+import com.ung6.ddaymuseum.ui.screens.MuseumScreen
+import com.ung6.ddaymuseum.ui.screens.MuseumViewScreen
+import com.ung6.ddaymuseum.ui.screens.NewsScreen
 import com.ung6.ddaymuseum.ui.screens.SettingsScreen
+import com.ung6.ddaymuseum.ui.screens.YearScreen
+import com.ung6.ddaymuseum.ui.screens.museumOrder
+import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.YearMonth
+import java.util.UUID
 
 class MainActivity : ComponentActivity() {
+    companion object {
+        const val EXTRA_DDAY = "dday"
+        const val EXTRA_ROUTE = "route"
+    }
+
     private val vm: AppViewModel by viewModels()
 
     /** 앱을 다시 열 때마다 올라간다 → 홈의 등장 모션이 한 번 다시 나온다. */
     private val openCount = mutableIntStateOf(0)
 
+    /** 위젯·알림·바로가기·공유로 열 때 갈 화면. */
+    private val pendingRoute = mutableStateOf<String?>(null)
+
+    private val askNotify = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (savedInstanceState == null) pendingRoute.value = routeFrom(intent)
         setContent {
             val data by vm.data.collectAsStateWithLifecycle()
+            // C 스타일이면 밝은 종이 색으로
+            SideEffect { Ink.dark = data.settings.uiStyle != "C" }
             AppTheme(Fonts.family(data.settings.appFont, data.customFonts)) {
                 Box(Modifier.fillMaxSize().background(Ink.bg)) {
-                    AppNav(vm, openCount.intValue)
+                    AppNav(vm, openCount.intValue, pendingRoute.value, { pendingRoute.value = null }, ::requestNotify)
                 }
             }
+            // 알림을 켜 둔 D-day·일정이 있으면 알림 허락을 한 번 묻는다.
+            LaunchedEffect(data.ddays.any { it.alert.on } || data.events.any { it.remindMin != null }) {
+                if (data.ddays.any { it.alert.on } || data.events.any { it.remindMin != null }) requestNotify()
+            }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        routeFrom(intent)?.let { pendingRoute.value = it }
     }
 
     override fun onStart() {
         super.onStart()
         openCount.intValue++
     }
+
+    private fun requestNotify() {
+        if (Build.VERSION.SDK_INT >= 33 && !com.ung6.ddaymuseum.system.Alarms.canNotify(this)) askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    private fun routeFrom(i: Intent?): String? {
+        i ?: return null
+        if (i.action == Intent.ACTION_SEND) {
+            val text = i.getStringExtra(Intent.EXTRA_TEXT) ?: return null
+            val url = Regex("https?://\\S+").find(text)?.value ?: return null
+            val tab = if (Net.kindOfLink(url) == com.ung6.ddaymuseum.data.MuseumKind.YOUTUBE) 0 else 2
+            return "madd?url=${Uri.encode(url)}&tab=$tab"
+        }
+        i.getStringExtra(EXTRA_DDAY)?.let { return "detail/$it" }
+        return i.getStringExtra(EXTRA_ROUTE)
+    }
 }
 
 @Composable
-private fun AppNav(vm: AppViewModel, openCount: Int) {
+private fun AppNav(vm: AppViewModel, openCount: Int, pending: String?, consumed: () -> Unit, askNotify: () -> Unit) {
     val nav = rememberNavController()
     val data by vm.data.collectAsStateWithLifecycle()
     val layout = vm.layout
+    val scope = rememberCoroutineScope()
     fun home() = nav.popBackStack("home", inclusive = false)
+    val galleryFiles = remember(data) { vm.repo.mediaFiles().map { it.absolutePath } }
+
+    LaunchedEffect(pending) {
+        if (pending != null) {
+            runCatching { nav.navigate(pending) }
+            consumed()
+        }
+    }
+
+    // 폰 사진첩에서 그림 하나 고르기(달력 그림용). 고르면 앱 안으로 복사한 경로를 넘긴다.
+    val pickCallback = remember { mutableStateOf<((String) -> Unit)?>(null) }
+    val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) scope.launch { runCatching { vm.importMedia(uri) }.getOrNull()?.let { m -> pickCallback.value?.invoke(m.path) } }
+    }
+    val pickFromPhone: ((String) -> Unit) -> Unit = { cb ->
+        pickCallback.value = cb
+        pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    }
 
     NavHost(nav, startDestination = "home") {
         composable("home") {
@@ -95,7 +180,7 @@ private fun AppNav(vm: AppViewModel, openCount: Int) {
                 d = d,
                 data = data,
                 layout = layout,
-                onBack = { nav.popBackStack() },
+                onBack = { if (!nav.popBackStack()) nav.navigate("home") },
                 onEdit = { nav.navigate("edit/${d.id}") },
                 onDecorate = { nav.navigate("deco/${d.id}") },
                 onRepresentative = { vm.setRepresentative(d.id) },
@@ -115,6 +200,7 @@ private fun AppNav(vm: AppViewModel, openCount: Int) {
                 onCancel = { nav.popBackStack() },
                 onSave = { d ->
                     vm.save(d)
+                    if (d.alert.on) askNotify()
                     nav.popBackStack()
                     if (existing == null) nav.navigate("detail/${d.id}")
                 },
@@ -141,16 +227,178 @@ private fun AppNav(vm: AppViewModel, openCount: Int) {
                 onSettings = vm::setSettings,
                 addFont = { FontKeys.custom(vm.addFont(it).id) },
                 removeFont = vm::removeFont,
+                onGallery = { nav.navigate("gal") },
+                onBackup = vm::backup,
+                onRestore = vm::restore,
+                askNotify = askNotify,
             )
         }
-        composable("cal") { ComingSoonScreen("달력", "5단계", "월 달력, 일정·메모, 일정마다 'D-day로 보기', 받은 달력 이미지 맞추기.") { home() } }
-        composable("mus") { ComingSoonScreen("클립 박물관", "7단계", "유튜브 구간 클립, 사진·영상·GIF 전시, 새 소식, 크게 보기.") { home() } }
-        composable("gal") { ComingSoonScreen("갤러리", "7단계", "앱에 올린 파일 보관함, 용량, 쓰이는 곳, 안 쓰는 파일 지우기.") { home() } }
+
+        // ---------- 달력 ----------
+        composable("cal") { CalRoute(nav, vm, data, layout, null) }
+        composable("cal/{ym}") { e -> CalRoute(nav, vm, data, layout, e.arguments?.getString("ym")?.let { runCatching { YearMonth.parse(it) }.getOrNull() }) }
+        composable("year/{y}") { e ->
+            YearScreen(
+                data = data,
+                year = e.arguments?.getString("y")?.toIntOrNull() ?: LocalDate.now().year,
+                onBack = { nav.popBackStack() },
+                onMonth = { ym -> nav.navigate("cal/$ym") { popUpTo("home") } },
+                onMonthImage = { ym -> nav.navigate("calimg/$ym") },
+                onYearImage = { y -> nav.navigate("calyear/$y") },
+                onCalendar = vm::setCalendar,
+            )
+        }
+        composable("calimg/{ym}") { e ->
+            val ym = YearMonth.parse(e.arguments?.getString("ym"))
+            CalImageScreen(
+                title = "${ym.year}년 ${ym.monthValue}월 그림",
+                ym = ym, year = false,
+                current = data.calendar.months[ym.toString()],
+                pickFromPhone = pickFromPhone,
+                galleryFiles = galleryFiles,
+                onBack = { nav.popBackStack() },
+                onSave = { vm.setMonthImage(ym.toString(), it); nav.popBackStack() },
+            )
+        }
+        composable("calyear/{y}") { e ->
+            val y = e.arguments?.getString("y")?.toIntOrNull() ?: LocalDate.now().year
+            CalImageScreen(
+                title = "${y}년 한 장 달력",
+                ym = YearMonth.of(y, 1), year = true,
+                current = data.calendar.years[y.toString()],
+                pickFromPhone = pickFromPhone,
+                galleryFiles = galleryFiles,
+                onBack = { nav.popBackStack() },
+                onSave = { vm.setYearImage(y.toString(), it); nav.popBackStack() },
+            )
+        }
+        composable(
+            "event/{id}?date={date}",
+            arguments = listOf(navArgument("date") { type = NavType.StringType; nullable = true; defaultValue = null }),
+        ) { e ->
+            val id = e.arguments?.getString("id")
+            val existing = data.events.find { it.id == id }
+            val initial = remember(id) {
+                existing ?: CalEvent(id = UUID.randomUUID().toString().take(12), name = "", date = e.arguments?.getString("date") ?: LocalDate.now().toString())
+            }
+            EventEditScreen(
+                initial = initial,
+                isNew = existing == null,
+                data = data,
+                onBack = { nav.popBackStack() },
+                onSave = { ev, asD, show, mode -> vm.saveEvent(ev, asD, show, mode); if (ev.remindMin != null) askNotify(); nav.popBackStack() },
+                onDelete = { vm.deleteEvent(initial.id); nav.popBackStack() },
+            )
+        }
+
+        // ---------- 박물관 ----------
+        composable("mus") {
+            MuseumScreen(
+                data = data,
+                layout = layout,
+                onHome = { home() },
+                onAdd = { nav.navigate("madd") },
+                onNews = { nav.navigate("news") },
+                onOpen = { id, f, c -> nav.navigate("mview/$id?f=$f&c=${Uri.encode(c ?: "")}") },
+                onMove = vm::moveItem,
+                onSort = { s -> vm.setSettings { it.copy(museumSort = s) } },
+            )
+        }
+        composable(
+            "mview/{id}?f={f}&c={c}",
+            arguments = listOf(
+                navArgument("f") { type = NavType.StringType; defaultValue = "ALL" },
+                navArgument("c") { type = NavType.StringType; defaultValue = "" },
+            ),
+        ) { e ->
+            val f = e.arguments?.getString("f") ?: "ALL"
+            val c = e.arguments?.getString("c")?.takeIf { it.isNotEmpty() }
+            MuseumViewScreen(
+                data = data,
+                order = museumOrder(data, f, c),
+                startId = e.arguments?.getString("id") ?: "",
+                onBack = { nav.popBackStack() },
+                onSave = vm::saveItem,
+                onRemove = vm::deleteItem,
+            )
+        }
+        composable(
+            "madd?url={url}&tab={tab}",
+            arguments = listOf(
+                navArgument("url") { type = NavType.StringType; defaultValue = "" },
+                navArgument("tab") { type = NavType.IntType; defaultValue = 0 },
+            ),
+        ) { e ->
+            MuseumAddScreen(
+                data = data,
+                initialUrl = e.arguments?.getString("url") ?: "",
+                initialTab = e.arguments?.getInt("tab") ?: 0,
+                importMedia = vm::importMedia,
+                saveThumb = { url -> runCatching { vm.repo.saveBytes(Net.getBytes(url), "jpg") }.getOrNull() },
+                galleryFiles = galleryFiles,
+                onBack = { nav.popBackStack() },
+                onSave = { items ->
+                    vm.saveItems(items)
+                    nav.popBackStack()
+                    if (nav.currentDestination?.route != "mus") nav.navigate("mus")
+                },
+                onAddCategory = vm::addCategory,
+            )
+        }
+        composable("news") {
+            NewsScreen(
+                data = data,
+                onBack = { if (!nav.popBackStack()) nav.navigate("home") },
+                onMakeClip = { url -> nav.navigate("madd?url=${Uri.encode(url)}&tab=0") },
+                onAddChannel = { nav.navigate("chan/new") },
+                onEditChannel = { nav.navigate("chan/$it") },
+                onRefresh = { done -> vm.refreshNews(done) },
+                onSeen = vm::markSeen,
+            )
+        }
+        composable("chan/{id}") { e ->
+            val existing = data.channels.find { it.id == e.arguments?.getString("id") }
+            ChannelAddScreen(
+                data = data,
+                existing = existing,
+                onBack = { nav.popBackStack() },
+                onSave = { vm.saveChannel(it); nav.popBackStack() },
+                onDelete = { existing?.let { vm.deleteChannel(it.id) }; nav.popBackStack() },
+                onAddCategory = vm::addCategory,
+            )
+        }
+
+        // ---------- 갤러리 ----------
+        composable("gal") {
+            val files = remember(data) { vm.repo.mediaFiles() }
+            GalleryScreen(
+                data = data,
+                files = files,
+                usage = { vm.repo.usage(it, data) },
+                onHome = { home() },
+                onDelete = vm::deleteFiles,
+            )
+        }
     }
+}
+
+@Composable
+private fun CalRoute(nav: NavHostController, vm: AppViewModel, data: com.ung6.ddaymuseum.data.AppData, layout: com.ung6.ddaymuseum.ui.LayoutSpec, start: YearMonth?) {
+    CalendarScreen(
+        data = data,
+        layout = layout,
+        startMonth = start,
+        onHome = { nav.popBackStack("home", inclusive = false) },
+        onYear = { y -> nav.navigate("year/$y") },
+        onAddEvent = { d -> nav.navigate("event/new?date=$d") },
+        onOpenEvent = { id -> nav.navigate("event/$id") },
+        onOpenDDay = { id -> nav.navigate("detail/$id") },
+        onMonthImage = { ym -> nav.navigate("calimg/$ym") },
+    )
 }
 
 /** 지워진 D-day 화면에 남아 있으면 한 번 뒤로 간다. */
 @Composable
 private fun BackOnce(nav: NavHostController) {
-    androidx.compose.runtime.LaunchedEffect(Unit) { nav.popBackStack() }
+    LaunchedEffect(Unit) { nav.popBackStack() }
 }

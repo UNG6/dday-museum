@@ -6,6 +6,10 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -17,19 +21,29 @@ import com.ung6.ddaymuseum.data.CustomFont
 import com.ung6.ddaymuseum.data.FontKeys
 import java.io.File
 
-/** B 어두운 유리 (앱 기본). */
+/**
+ * 색. B 어두운 유리(앱 기본) / C 스크랩 카드(설정에서 바꿈).
+ * dark 값이 바뀌면 이 색을 읽는 화면이 모두 다시 그려진다.
+ */
 object Ink {
-    val bg = Color(0xFF16141C)
-    val text = Color(0xFFFFFFFF)
-    val tab = Color(0xFFF5F5F5)
-    val sub = Color(0xCCFFFFFF)
-    val faint = Color(0x99FFFFFF)
-    val chip = Color(0x29FFFFFF)
-    val chipOn = Color(0xE6FFFFFF)
-    val danger = Color(0xFFFF9C9C)
-    val accent = Color(0xFF8E7CFF)
-    /** 칸 바탕: 검정에 layout.json의 pa만큼. */
-    fun panel(pa: Float) = Color.Black.copy(alpha = pa)
+    var dark by mutableStateOf(true)
+    val bg get() = if (dark) Color(0xFF16141C) else Color(0xFFF2E9DC)
+    val text get() = if (dark) Color(0xFFFFFFFF) else Color(0xFF2A2420)
+    val tab get() = if (dark) Color(0xFFF5F5F5) else Color(0xFF2A2420)
+    val sub get() = if (dark) Color(0xCCFFFFFF) else Color(0xB32A2420)
+    val faint get() = if (dark) Color(0x99FFFFFF) else Color(0x802A2420)
+    val chip get() = if (dark) Color(0x29FFFFFF) else Color(0x142A2420)
+    val chipOn get() = if (dark) Color(0xE6FFFFFF) else Color(0xFF2A2420)
+    /** chipOn 위 글씨 */
+    val onChipOn get() = if (dark) Color(0xFF111111) else Color(0xFFFFFBF4)
+    val danger get() = if (dark) Color(0xFFFF9C9C) else Color(0xFFC0392B)
+    val accent get() = if (dark) Color(0xFF8E7CFF) else Color(0xFF6A55E0)
+    /** 시트·대화상자 바탕 */
+    val sheet get() = if (dark) Color(0xFF1B1924) else Color(0xFFFBF6EE)
+    /** 칸 바탕: B는 검정에 layout.json의 pa만큼, C는 종이 카드. */
+    fun panel(pa: Float) = if (dark) Color.Black.copy(alpha = pa) else Color(0xFFFFFBF4).copy(alpha = (0.62f + pa).coerceAtMost(0.95f))
+    /** layout.json 글씨색: C에서는 진한 글씨로 바꾼다. */
+    fun onPanel(tc: Color) = if (dark) tc else text
 }
 
 /** DESIGN.md: 64 · 20 · 18 · 16 · 14 + 배지 12. */
@@ -106,10 +120,16 @@ fun AppTheme(appFont: FontFamily, content: @Composable () -> Unit) {
         labelSmall = base.copy(fontSize = Size.badge, fontWeight = FontWeight.SemiBold),
     )
     MaterialTheme(
-        colorScheme = darkColorScheme(
+        colorScheme = if (Ink.dark) darkColorScheme(
             primary = Ink.accent,
             background = Ink.bg,
             surface = Color(0xFF221F2B),
+            onSurface = Ink.text,
+            onBackground = Ink.text,
+        ) else lightColorScheme(
+            primary = Ink.accent,
+            background = Ink.bg,
+            surface = Color(0xFFFBF6EE),
             onSurface = Ink.text,
             onBackground = Ink.text,
         ),
