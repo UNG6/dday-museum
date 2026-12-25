@@ -5,6 +5,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,6 +29,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.background
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -81,6 +85,13 @@ fun HomeScreen(
     val rep = data.ddays.find { it.id == data.representativeId && !it.hidden }
         ?: data.ddays.firstOrNull { !it.hidden }
     var uiHidden by rememberSaveable { mutableStateOf(false) }
+    // UI를 숨기면 잠깐 안내를 띄우고, 뒤로가기로도 다시 보이게 한다.
+    var hint by remember { mutableStateOf(false) }
+    LaunchedEffect(uiHidden) {
+        hint = uiHidden
+        if (uiHidden) { kotlinx.coroutines.delay(2500); hint = false }
+    }
+    BackHandler(enabled = uiHidden) { uiHidden = false }
 
     Box(
         Modifier
@@ -88,6 +99,18 @@ fun HomeScreen(
             .pointerInput(Unit) { detectTapGestures(onDoubleTap = { uiHidden = !uiHidden }) },
     ) {
         BackgroundLayer(rep?.decor?.bg ?: com.ung6.ddaymuseum.data.Background())
+
+        AnimatedVisibility(hint, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
+            Text(
+                "배경만 보는 중 · 두 번 누르면 다시 보여요",
+                color = Color.White, fontSize = Size.sub,
+                modifier = Modifier
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(bottom = 32.dp)
+                    .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(50))
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+            )
+        }
 
         AnimatedVisibility(!uiHidden, enter = fadeIn(), exit = fadeOut()) {
             BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {

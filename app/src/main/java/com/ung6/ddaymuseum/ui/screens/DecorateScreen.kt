@@ -1,7 +1,10 @@
 package com.ung6.ddaymuseum.ui.screens
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -115,6 +118,25 @@ fun DecorateScreen(
     val tgt = layout.screen("deco", "tgt")
     val sheet = layout.screen("deco", "sheet")
     val current by rememberUpdatedState(decor)
+    // 바꾼 게 있으면 나가기 전에 물어본다.
+    var askLeave by remember { mutableStateOf(false) }
+    val changed = decor != d.decor
+    val leave = { if (changed) askLeave = true else onCancel() }
+    BackHandler { leave() }
+    if (askLeave) {
+        AlertDialog(
+            onDismissRequest = { askLeave = false },
+            title = { Text("꾸민 걸 저장할까요?", fontSize = Size.body18) },
+            text = { Text("저장하지 않고 나가면 이번에 바꾼 게 없어져요.", fontSize = Size.sub) },
+            confirmButton = { TextButton({ askLeave = false; if (!busy) onSave(decor) }) { Text("저장", fontSize = Size.body) } },
+            dismissButton = {
+                Row {
+                    TextButton({ askLeave = false; onCancel() }) { Text("버리고 나가기", color = Ink.danger, fontSize = Size.body) }
+                    TextButton({ askLeave = false }) { Text("계속 꾸미기", fontSize = Size.body) }
+                }
+            },
+        )
+    }
 
     val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) scope.launch {
@@ -205,7 +227,7 @@ fun DecorateScreen(
                 .heightIn(min = 56.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Pill("취소", onCancel)
+            Pill("취소", leave)
             Text("꾸미기 · ${d.name}", maxLines = 1, fontSize = Size.title, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
             Pill(if (busy) "불러오는 중" else "저장", { if (!busy) onSave(decor) }, primary = true)
         }

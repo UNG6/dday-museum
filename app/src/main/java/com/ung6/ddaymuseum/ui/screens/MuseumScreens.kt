@@ -434,6 +434,7 @@ fun MuseumAddScreen(
     var endText by rememberSaveable { mutableStateOf("") }
     var ytName by rememberSaveable { mutableStateOf("") }
     val control = remember(yt?.first) { YtControl() }
+    var addMuted by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(yt?.first) {
         if (yt != null && ytName.isBlank()) Net.youtubeTitle(ytUrl)?.let { ytName = it.first }
         if (yt != null) { start = Net.youtubeStart(ytUrl); startText = Net.mmss(start) }
@@ -496,9 +497,14 @@ fun MuseumAddScreen(
                 0 -> {
                     if (yt != null) {
                         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)).background(Color.Black)) {
-                            YouTubePlayer(yt.first, start, end, true, control, Modifier.fillMaxSize())
+                            YouTubePlayer(yt.first, start, end, addMuted, control, Modifier.fillMaxSize())
                         }
                         control.error?.let { Hint(it) }
+                        VGap(6.dp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Pill(if (addMuted) "소리 켜기" else "소리 끄기", { addMuted = !addMuted })
+                            Pill("구간 처음부터", { control.seek(start) })
+                        }
                         val dur = control.duration
                         if (dur > 0) {
                             RangeSlider(
