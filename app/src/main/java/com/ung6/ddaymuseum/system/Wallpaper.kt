@@ -125,7 +125,7 @@ class DDayWallpaper : WallpaperService() {
                     anim = runCatching { ImageDecoder.decodeDrawable(ImageDecoder.createSource(File(bg.file))) }.getOrNull()
                     (anim as? AnimatedImageDrawable)?.apply { repeatCount = AnimatedImageDrawable.REPEAT_INFINITE; start() }
                 } else if (bg != null) {
-                    still = Render.loadFrame(bg, maxOf(w, h))?.let { Render.blurred(it, bg.blur) }
+                    still = Render.loadFor(bg, w.toFloat(), h.toFloat())?.let { Render.blurred(it, bg.blur) }
                 }
             }
             overlay = makeOverlay(data, d, withDim = gl != null || anim != null)
@@ -140,11 +140,12 @@ class DDayWallpaper : WallpaperService() {
             val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             val c = Canvas(bmp)
             if (d == null) return bmp
-            if (withDim && d.decor.bg.dim > 0f) c.drawColor(Color.argb((d.decor.bg.dim * 255).toInt(), 0, 0, 0))
+            if (withDim && d.decor.bg.dim > 0f) c.drawColor(Color.argb((d.decor.bg.dim * Render.DIM * 255).toInt(), 0, 0, 0))
             val density = resources.displayMetrics.density
             val tgt = LayoutSpec.load(this@DDayWallpaper).screen("deco", "tgt")
             val blockH = (d.decor.text.sizeSp * 1.25f + 16f * 2.6f) * density
-            val top = h * tgt.y / 100f
+            val y = data.settings.wallpaperTextY
+            val top = h * (if (y > 0f) y else tgt.y / 100f)
             Render.drawText(this@DDayWallpaper, c, d, data, w / 2f, top + blockH / 2, w * 0.92f, h * 0.5f, density, w = w.toFloat(), h = h.toFloat())
             return bmp
         }

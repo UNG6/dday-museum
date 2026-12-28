@@ -1,5 +1,6 @@
 package com.ung6.ddaymuseum.system
 
+import com.ung6.ddaymuseum.logic.Place
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -32,6 +33,8 @@ import kotlin.math.min
  * 배경(꽉 채우기·전체 보이기·위치·확대·흐림·어둡게)과 D-day 글자를 Canvas에 그린다.
  */
 object Render {
+    /** '어둡게 덮기' 100일 때 검정의 진하기(앱·위젯·배경화면 같게). */
+    const val DIM = 0.85f
 
     fun color(hex: String, fallback: Int = Color.WHITE): Int = runCatching { Color.parseColor(hex) }.getOrDefault(fallback)
 
@@ -79,15 +82,18 @@ object Render {
         }.getOrNull() ?: runCatching { BitmapFactory.decodeFile(f.absolutePath) }.getOrNull()
     }
 
+    /** w×h 칸에 놓았을 때 흐려지지 않을 만큼만 크게 읽는다. */
+    fun loadFor(bg: Background, w: Float, h: Float): Bitmap? {
+        val size = com.ung6.ddaymuseum.ui.MediaInfo.size(bg.file) ?: return loadFrame(bg, max(w, h).toInt())
+        val r = Place.of(bg, size.first, size.second, w, h)
+        val need = min(max(r.width, r.height).toInt(), max(size.first, size.second))
+        return loadFrame(bg, need.coerceIn(64, 4096))
+    }
+
     /** 앱과 같은 맞추기 규칙으로 그림이 놓일 자리. */
     fun placement(bg: Background, iw: Int, ih: Int, w: Float, h: Float, fit: BgFit = bg.fit): RectF {
-        val base = if (fit == BgFit.CROP) max(w / iw, h / ih) else min(w / iw, h / ih)
-        val s = base * bg.scale
-        val dw = iw * s
-        val dh = ih * s
-        val cx = w / 2 + bg.offsetX * w
-        val cy = h / 2 + bg.offsetY * h
-        return RectF(cx - dw / 2, cy - dh / 2, cx + dw / 2, cy + dh / 2)
+        val r = Place.of(bg.copy(fit = fit), iw, ih, w, h)
+        return RectF(r.left, r.top, r.right, r.bottom)
     }
 
     /** 싸게 흐리기: 작게 줄였다 키운다. */
@@ -120,7 +126,7 @@ object Render {
                 }
             }
         }
-        if (bg.dim > 0f) c.drawColor(Color.argb((bg.dim * 255).toInt(), 0, 0, 0))
+        if (bg.dim > 0f) c.drawColor(Color.argb((bg.dim * DIM * 255).toInt(), 0, 0, 0))
     }
 
     /**
@@ -128,7 +134,7 @@ object Render {
      * centerY: 글자 묶음의 가운데 높이. maxW·maxH: 이 안에 들어가게 줄인다.
      * pxPerSp: 글씨 크기 단위(화면 밀도 × 배율).
      */
-    fun drawText(ctx: Context, c: Canvas, d: DDay, data: AppData, cx: Float, centerY: Float, maxW: Float, maxH: Float, pxPerSp: Float, today: LocalDate = LocalDate.now(), applyOffset: Boolean = true, w: Float = 0f, h: Float = 0f) {
+    fun drawText(ctx: Context, c: Canvas, d: DDay, data: AppData, cx: Float, centerY: Float, maxW: Float, maxH: Float, pxPerSp: Float, today: LocalDate = LocalDate.now(), applyOffset: Boolean = true, w: Float = 0f, h: Float = 0f, topAt: Float? = null, bottomAt: Float? = null) {
         val v = DDayCalc.view(d, today)
         val t = d.decor.text
         val key = t.font.ifEmpty { data.settings.appFont }
@@ -153,23 +159,36 @@ object Render {
             if (big.measureText(v.label) <= maxW && small.measureText(v.caption) <= maxW && total <= maxH) break
             unit *= 0.85f
         }
+        // 작은 위젯: 이름·날짜가 너무 작아 못 읽으면 숫자만 크게 보여 준다.
+        val onlyBig = !applyOffset && 16f * unit / pxPerSp < 9f
+        if (onlyBig) {
+            unit = pxPerSp
+            for (i in 0 until 20) {
+                big.textSize = t.sizeSp * unit
+                if (big.measureText(v.label) <= maxW && big.fontSpacing <= maxH) break
+                unit *= 0.9f
+            }
+        }
         if (t.shadow) {
             big.setShadowLayer(big.textSize * 0.08f, 0f, big.textSize * 0.03f, Color.argb(150, 0, 0, 0))
             small.setShadowLayer(small.textSize * 0.15f, 0f, small.textSize * 0.05f, Color.argb(150, 0, 0, 0))
         }
-        val total = big.fontSpacing + small.fontSpacing * 2
+        val smallH = if (onlyBig) 0f else small.fontSpacing
+        val total = big.fontSpacing + smallH * 2
+        // 위·아래에 붙일 때는 줄어든 글자 높이로 다시 잰다.
+        val centerY = if (topAt != null) topAt + total / 2 else if (bottomAt != null) bottomAt - total / 2 else centerY
         c.save()
         if (applyOffset) {
             c.translate(t.offsetX * w, t.offsetY * h)
             c.rotate(t.rotation, cx, centerY)
         }
         var y = centerY - total / 2
-        y += small.fontSpacing
-        c.drawText(v.caption, cx, y - small.descent(), small)
+        y += smallH
+        if (!onlyBig) c.drawText(v.caption, cx, y - small.descent(), small)
         y += big.fontSpacing
         c.drawText(v.label, cx, y - big.descent(), big)
-        y += small.fontSpacing
-        c.drawText(v.dateText, cx, y - small.descent(), small)
+        y += smallH
+        if (!onlyBig) c.drawText(v.dateText, cx, y - small.descent(), small)
         c.restore()
     }
 
@@ -188,11 +207,19 @@ object Render {
             c.drawText("D-day를 추가해 주세요", w / 2, h / 2, p)
             return bmp
         }
-        val bg = d.decor.bg
-        val frame = loadFrame(bg, max(wPx, hPx))
-        // 위젯은 홈 화면 전체가 아니라 작은 칸이라 위치·확대는 가운데 기준으로만 쓴다.
+        // 위젯 칸은 폰 화면과 모양이 달라서, 앱에서 고른 부분이 위젯 가운데에 오게 옮긴다.
+        val dm = ctx.resources.displayMetrics
+        val size = com.ung6.ddaymuseum.ui.MediaInfo.size(d.decor.bg.file)
+        val bg = if (size == null) d.decor.bg else Place.refocus(d.decor.bg, size.first, size.second, min(dm.widthPixels, dm.heightPixels).toFloat(), max(dm.widthPixels, dm.heightPixels).toFloat(), w, h)
+        val frame = loadFor(bg, w, h)
         drawBackground(c, bg, frame, w, h)
-        drawText(ctx, c, d, data, w / 2, h / 2, w * 0.9f, h * 0.86f, density, applyOffset = false)
+        val media = bg.type == BgType.IMAGE || bg.type == BgType.GIF || bg.type == BgType.VIDEO
+        val at = data.settings.widgetText.let { if (h / density < 100f) "mid" else if (it == "auto") (if (media) "bottom" else "mid") else it }
+        val pad = h * 0.05f
+        drawText(
+            ctx, c, d, data, w / 2, h / 2, w * 0.9f, if (at == "mid") h * 0.86f else h * 0.5f, density, applyOffset = false,
+            topAt = if (at == "top") pad else null, bottomAt = if (at == "bottom") h - pad else null,
+        )
         return bmp
     }
 }

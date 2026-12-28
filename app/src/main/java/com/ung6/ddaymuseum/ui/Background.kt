@@ -1,5 +1,9 @@
 package com.ung6.ddaymuseum.ui
 
+import kotlin.math.roundToInt
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.layout.layout
+import com.ung6.ddaymuseum.logic.Place
 import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
@@ -29,7 +33,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -72,11 +76,8 @@ fun BackgroundLayer(bg: Background, modifier: Modifier = Modifier, muted: Boolea
     BoxWithConstraints(modifier.fillMaxSize().clipToBounds().background(Ink.bg)) {
         val w = constraints.maxWidth.toFloat()
         val h = constraints.maxHeight.toFloat()
-        val move = Modifier.graphicsLayer {
-            scaleX = bg.scale; scaleY = bg.scale
-            translationX = bg.offsetX * w; translationY = bg.offsetY * h
-        }
-        val blur = if (bg.blur > 0f) Modifier.blur((bg.blur * 28).dp) else Modifier
+        // 흐림은 화면 크기의 바깥 칸에 건다(확대한 큰 그림에 걸면 무겁다).
+        val blur = if (bg.blur > 0f) Modifier.fillMaxSize().blur((bg.blur * 28).dp) else Modifier.fillMaxSize()
         when (bg.type) {
             BgType.NONE -> Unit
             BgType.COLOR -> Box(Modifier.fillMaxSize().background(parseColor(bg.color1)))
@@ -85,20 +86,23 @@ fun BackgroundLayer(bg: Background, modifier: Modifier = Modifier, muted: Boolea
             )
             BgType.IMAGE, BgType.GIF -> {
                 val file = bg.file?.let(::File)
-                if (file != null && file.exists()) {
+                val size = rememberMediaSize(bg.file)
+                if (file != null && size != null) {
                     val loader = Images.get(LocalContext.current)
                     if (bg.fit != BgFit.CROP) {
                         Underlay(bg) {
                             AsyncImage(file, null, loader, Modifier.fillMaxSize().blur(36.dp), contentScale = ContentScale.Crop)
                         }
                     }
-                    AsyncImage(
-                        model = file,
-                        contentDescription = null,
-                        imageLoader = loader,
-                        modifier = Modifier.fillMaxSize().then(move).then(blur),
-                        contentScale = if (bg.fit == BgFit.CROP) ContentScale.Crop else ContentScale.Fit,
-                    )
+                    Box(blur) {
+                        AsyncImage(
+                            model = file,
+                            contentDescription = null,
+                            imageLoader = loader,
+                            modifier = Modifier.placed(bg, size, w, h),
+                            contentScale = if (bg.fit == BgFit.CROP) ContentScale.Crop else ContentScale.Fit,
+                        )
+                    }
                 }
             }
             BgType.VIDEO -> {
@@ -107,12 +111,29 @@ fun BackgroundLayer(bg: Background, modifier: Modifier = Modifier, muted: Boolea
                     if (bg.fit != BgFit.CROP) {
                         Underlay(bg) { VideoFrame(file, Modifier.fillMaxSize().blur(36.dp)) }
                     }
-                    VideoLayer(bg, file, w, h, Modifier.then(move).then(blur), muted)
+                    Box(blur) { VideoLayer(bg, file, w, h, muted) }
                 }
             }
         }
-        if (bg.dim > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = bg.dim * 0.85f)))
+        if (bg.dim > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = bg.dim * com.ung6.ddaymuseum.system.Render.DIM)))
     }
+}
+
+/** 그림 전체를 (잘라 내지 않고) 제자리에 놓는다. 넘치는 부분은 화면 밖에 그대로 있어서 끌면 나온다. */
+private fun Modifier.placed(bg: Background, size: Pair<Int, Int>, w: Float, h: Float): Modifier {
+    val b = Place.clamp(bg, size.first, size.second, w, h)
+    val k = Place.base(b.fit, size.first, size.second, w, h)
+    val dw = (size.first * k).roundToInt().coerceIn(1, 60_000)
+    val dh = (size.second * k).roundToInt().coerceIn(1, 30_000)
+    return this
+        .layout { m, c ->
+            val p = m.measure(Constraints.fixed(dw, dh))
+            layout(c.maxWidth, c.maxHeight) { p.place(((w - dw) / 2).roundToInt(), ((h - dh) / 2).roundToInt()) }
+        }
+        .graphicsLayer {
+            scaleX = b.scale; scaleY = b.scale
+            translationX = b.offsetX * w; translationY = b.offsetY * h
+        }
 }
 
 /** 전체 보이기일 때 빈 곳: 단색 또는 같은 배경의 흐린 확대본. */
@@ -145,7 +166,7 @@ private fun VideoFrame(file: File, modifier: Modifier) {
 
 /** 영상 배경: 반복 재생, 구간 자르기, 소리(기본 끔). 앱이 가려지면 멈춘다(배터리 절약). */
 @Composable
-private fun VideoLayer(bg: Background, file: File, w: Float, h: Float, modifier: Modifier, muted: Boolean) {
+private fun VideoLayer(bg: Background, file: File, w: Float, h: Float, muted: Boolean) {
     val context = LocalContext.current
     val density = LocalDensity.current
     var size by remember(file) { mutableStateOf(VideoSize.UNKNOWN) }
@@ -192,6 +213,11 @@ private fun VideoLayer(bg: Background, file: File, w: Float, h: Float, modifier:
         val k = if (bg.fit == BgFit.CROP) maxOf(w / vw, h / vh) else minOf(w / vw, h / vh)
         vw * k to vh * k
     } else w to h
+    val b = if (vw > 0 && vh > 0) Place.clamp(bg, vw.roundToInt(), vh.roundToInt(), w, h) else bg
+    val modifier = Modifier.graphicsLayer {
+        scaleX = b.scale; scaleY = b.scale
+        translationX = b.offsetX * w; translationY = b.offsetY * h
+    }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         AndroidView(
             factory = { TextureView(it).also { tv -> player.setVideoTextureView(tv) } },

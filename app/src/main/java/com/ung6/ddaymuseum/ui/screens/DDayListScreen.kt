@@ -1,5 +1,10 @@
 package com.ung6.ddaymuseum.ui.screens
 
+import com.ung6.ddaymuseum.ui.rememberToday
+import com.ung6.ddaymuseum.ui.Thumb
+import com.ung6.ddaymuseum.data.BgType
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.horizontalScroll
@@ -70,7 +75,7 @@ fun DDayListScreen(
     onSort: (SortMode) -> Unit,
     onMove: (String, String) -> Unit,
 ) {
-    val today = remember { LocalDate.now() }
+    val today = rememberToday()
     var filter by rememberSaveable { mutableStateOf(Filter.ALL) }
     var sortOpen by remember { mutableStateOf(false) }
     val sort = data.settings.sort
@@ -121,7 +126,7 @@ fun DDayListScreen(
             Panel(pa = listSpec.pa, radius = listSpec.r.dp, modifier = Modifier.fillMaxWidth()) {
                 Text(
                     when (filter) {
-                        Filter.ALL -> "아직 D-day가 없어요."
+                        Filter.ALL -> "아직 D-day가 없어요. 이름과 날짜만 정하면 돼요."
                         Filter.PAST -> "지난 D-day가 없어요."
                         Filter.HIDDEN -> "숨긴 D-day가 없어요."
                     },
@@ -166,7 +171,10 @@ private fun DDayRow(d: DDay, label: String, date: String, isRep: Boolean, pa: Fl
                 .padding(end = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(handle.size(48.dp), contentAlignment = Alignment.Center) { LineIcon(Icon.HANDLE, Ink.faint, 20.dp) }
+            if (handle != Modifier) Box(handle.size(48.dp), contentAlignment = Alignment.Center) { LineIcon(Icon.HANDLE, Ink.faint, 20.dp) } else Box(Modifier.size(16.dp))
+            // 꾸민 배경이 있으면 작은 그림으로 알아보기 쉽게
+            val pic = d.decor.bg.takeIf { it.type == BgType.IMAGE || it.type == BgType.GIF || it.type == BgType.VIDEO }?.file
+            if (pic != null) { Thumb(pic, "", Modifier.size(48.dp).clip(RoundedCornerShape(8.dp))); Box(Modifier.size(12.dp)) }
             Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
                 Text(d.name, fontSize = Size.body18, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -193,8 +201,9 @@ fun <T> ReorderableList(
     var dragY by remember { mutableFloatStateOf(0f) }
     var rowH by remember { mutableIntStateOf(1) }
     val gap = 10.dp
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        items.forEachIndexed { index, d ->
+    // 많이 모여도 느려지지 않게 보이는 줄만 그린다.
+    LazyColumn(Modifier.fillMaxSize()) {
+        itemsIndexed(items, key = { _, d -> key(d) }) { index, d ->
             val id = key(d)
             val dragging = dragId == id
             val handle = if (!canReorder) Modifier else Modifier.pointerInput(id, items) {
@@ -212,9 +221,9 @@ fun <T> ReorderableList(
             }
             Box(
                 Modifier
+                    .zIndex(if (dragging) 1f else 0f)
                     .padding(bottom = gap)
                     .onSizeChanged { rowH = it.height }
-                    .zIndex(if (dragging) 1f else 0f)
                     .graphicsLayer {
                         translationY = if (dragging) dragY else 0f
                         scaleX = if (dragging) 1.02f else 1f; scaleY = scaleX
@@ -222,7 +231,6 @@ fun <T> ReorderableList(
                     .clip(RoundedCornerShape(12.dp)),
             ) { row(d, handle) }
         }
-        footer()
-        VGap(24.dp)
+        item { footer(); VGap(24.dp) }
     }
 }

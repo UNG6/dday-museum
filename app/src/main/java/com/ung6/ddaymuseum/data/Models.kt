@@ -42,6 +42,17 @@ data class Settings(
     val museumSort: String = "manual",
     /** 새 소식 확인 간격(시간). */
     val newsEveryHours: Int = 6,
+    /** 일주일에 한 번 폰 다운로드 폴더에 백업. */
+    val autoBackup: Boolean = true,
+    /** 홈에 보일 칸. */
+    val homeList: Boolean = true,
+    val homeCalendar: Boolean = true,
+    /** 라이브 배경화면의 글자 높이(화면 비율). 0 = 기본 자리. */
+    val wallpaperTextY: Float = 0f,
+    /** 위젯 글자 자리: auto | top | mid | bottom. auto는 사진 배경이면 아래. */
+    val widgetText: String = "auto",
+    /** 처음 사용법을 봤는지. */
+    val guideSeen: Boolean = false,
 )
 
 @Serializable

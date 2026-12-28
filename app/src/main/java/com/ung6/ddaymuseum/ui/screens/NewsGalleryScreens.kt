@@ -1,5 +1,8 @@
 package com.ung6.ddaymuseum.ui.screens
 
+import com.ung6.ddaymuseum.ui.rememberLeave
+import com.ung6.ddaymuseum.ui.ConfirmDialog
+import androidx.compose.foundation.horizontalScroll
 import android.os.StatFs
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -96,6 +99,7 @@ fun NewsScreen(
     onEditChannel: (String) -> Unit,
     onRefresh: ((Int) -> Unit) -> Unit,
     onSeen: (Collection<String>) -> Unit,
+    onPlay: (NewsItem) -> Unit = {},
 ) {
     val ctx = LocalContext.current
     var filter by rememberSaveable { mutableStateOf("all") } // all | yt | shorts | <channelId>
@@ -109,7 +113,7 @@ fun NewsScreen(
 
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 12.dp)) {
         TopBar("새 소식", onBack = onBack) {
-            Pill("새로 확인", { status = "확인 중…"; onRefresh { n -> status = if (n < 0) "확인하지 못했어요(인터넷 연결 확인)" else if (n == 0) "새 영상이 없어요" else "새 영상 ${n}개" } })
+            Pill("새로 확인", { status = "확인 중…"; onRefresh { n -> status = if (n < 0) "가져오지 못했어요. 인터넷을 확인해 주세요" else if (n == 0) "새 영상이 없어요" else "새 영상 ${n}개" } })
         }
         ChipRow {
             Chip("전체 ${data.news.size}", filter == "all", { filter = "all" })
@@ -124,25 +128,26 @@ fun NewsScreen(
                 if (yt.isEmpty()) {
                     Hint("아직 유튜브 채널이 없어요. 아래 '+ 추가'로 채널을 넣으면 새 영상이 여기 모여요.")
                 } else if (list.isEmpty()) Hint("보여 줄 영상이 없어요.")
-                list.take(60).forEach { n -> NewsRow(n, { openLink(ctx, "https://www.youtube.com/watch?v=${n.videoId}"); onSeen(listOf(n.videoId)) }) { onSeen(listOf(n.videoId)); onMakeClip(if (n.shorts) "https://www.youtube.com/shorts/${n.videoId}" else "https://www.youtube.com/watch?v=${n.videoId}") } }
+                list.take(60).forEach { n -> NewsRow(n, { onSeen(listOf(n.videoId)); onPlay(n) }) { onSeen(listOf(n.videoId)); onMakeClip(if (n.shorts) "https://www.youtube.com/shorts/${n.videoId}" else "https://www.youtube.com/watch?v=${n.videoId}") } }
                 if (list.any { !it.seen }) Pill("모두 읽음으로", { onSeen(list.map { it.videoId }) })
             }
             VGap(10.dp)
             Panel(modifier = Modifier.fillMaxWidth()) {
-                SectionLabel("바로가기 · 누르면 그 앱에서 열려요")
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    (yt + links).take(8).forEach { c ->
+                SectionLabel("내 채널 · 누르면 그 앱에서 열려요")
+                // 채널이 많아지면 옆으로 민다.
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    (yt + links).forEach { c ->
                         Column(
-                            Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(Ink.chip).clickable { openLink(ctx, c.url) }.padding(vertical = 8.dp),
+                            Modifier.width(100.dp).clip(RoundedCornerShape(10.dp)).background(Ink.chip).clickable { openLink(ctx, c.url) }.padding(vertical = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             ChannelDot(c)
                             Text(c.name, fontSize = Size.badge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp))
-                            Text("설정", fontSize = Size.badge, color = Ink.accent, modifier = Modifier.clickable { onEditChannel(c.id) }.padding(4.dp))
+                            Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { onEditChannel(c.id) }, contentAlignment = Alignment.Center) { Text("설정", fontSize = Size.sub, color = Ink.sub) }
                         }
                     }
                     Column(
-                        Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(Ink.chip).clickable(onClick = onAddChannel).padding(vertical = 8.dp),
+                        Modifier.width(100.dp).clip(RoundedCornerShape(10.dp)).background(Ink.chip).clickable(onClick = onAddChannel).padding(vertical = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         LineIcon(Icon.PLUS, Ink.text, 28.dp)
@@ -167,7 +172,7 @@ private fun NewsRow(n: NewsItem, onOpen: () -> Unit, onClip: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp).clickable(onClick = onOpen), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.width(110.dp).aspectRatio(16f / 10f).clip(RoundedCornerShape(8.dp))) {
             Thumb(Net.thumbUrl(n.videoId), n.title, Modifier.fillMaxSize())
-            Text(if (n.shorts) "YT 쇼츠" else "YT", fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.padding(4.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFFE53935)).padding(horizontal = 4.dp))
+            Text(if (n.shorts) "YT 쇼츠" else "YT", fontSize = 12.sp, lineHeight = 15.sp, color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.padding(4.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFFE53935)).padding(horizontal = 4.dp))
         }
         Column(Modifier.weight(1f).padding(start = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -176,6 +181,29 @@ private fun NewsRow(n: NewsItem, onOpen: () -> Unit, onClip: () -> Unit) {
             }
             Text("${n.channelName} · ${ago(n.published)}", fontSize = Size.sub, color = Ink.sub, maxLines = 1)
             Pill("클립 만들기", onClip)
+        }
+    }
+}
+
+/** 새 영상을 앱 안에서 보기. YT 앱은 버튼을 눌렀을 때만 연다. */
+@Composable
+fun PlayScreen(n: NewsItem, onBack: () -> Unit, onClip: () -> Unit) {
+    val ctx = LocalContext.current
+    val control = remember { com.ung6.ddaymuseum.ui.YtControl() }
+    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 12.dp)) {
+        TopBar(n.channelName, onBack = onBack)
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            Box(Modifier.fillMaxWidth().aspectRatio(if (n.shorts) 9f / 14f else 16f / 9f).clip(RoundedCornerShape(10.dp)).background(Color.Black)) {
+                com.ung6.ddaymuseum.ui.YouTubePlayer(n.videoId, 0f, 0f, false, control, Modifier.fillMaxSize(), loop = false)
+            }
+            control.error?.let { Hint(it) }
+            VGap(8.dp)
+            Text(n.title, fontSize = Size.body18, fontWeight = FontWeight.Bold)
+            Text(ago(n.published), fontSize = Size.sub, color = Ink.sub)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Pill("클립 만들기", onClip, primary = true)
+                Pill("YT 앱으로", { openLink(ctx, "https://www.youtube.com/watch?v=${n.videoId}") })
+            }
         }
     }
 }
@@ -195,6 +223,7 @@ fun ChannelAddScreen(
     var found by remember { mutableStateOf(existing) }
     var busy by remember { mutableStateOf(false) }
     var err by remember { mutableStateOf<String?>(null) }
+    var askDelete by remember { mutableStateOf(false) }
     var notify by remember { mutableStateOf(existing?.notify ?: true) }
     var shorts by remember { mutableStateOf(existing?.shorts ?: true) }
     var category by remember { mutableStateOf(existing?.category ?: data.categories.firstOrNull() ?: "기본") }
@@ -223,8 +252,11 @@ fun ChannelAddScreen(
         }
     }
 
+    val result = found?.copy(notify = notify, shorts = shorts, category = category)
+    val leave = rememberLeave(if (existing == null) link.isNotBlank() else result != existing, result?.let { r -> { onSave(r) } }, onBack)
+    if (askDelete) ConfirmDialog("'${existing?.name}' 채널을 뺄까요?", "모아 둔 새 소식도 같이 없어져요. 만들어 둔 클립은 남아요.", "빼기", { askDelete = false }, onDelete)
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 12.dp)) {
-        TopBar(if (existing == null) "채널 추가" else "채널 설정", onBack = onBack) {
+        TopBar(if (existing == null) "채널 추가" else "채널 설정", onBack = leave) {
             found?.let { f -> Pill("저장", { onSave(f.copy(notify = notify, shorts = shorts, category = category)) }, primary = true) }
         }
         Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -259,7 +291,7 @@ fun ChannelAddScreen(
             }
             if (existing != null) {
                 VGap(10.dp)
-                Pill("채널 빼기", onDelete, danger = true)
+                Pill("채널 빼기", { askDelete = true }, danger = true)
             }
             VGap(24.dp)
         }
@@ -299,7 +331,7 @@ fun GalleryScreen(
     val free = remember { runCatching { StatFs(ctx.filesDir.absolutePath).availableBytes }.getOrDefault(0L) }
 
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 12.dp)) {
-        TopBar("갤러리", onHome = onHome) {
+        TopBar("저장 공간", onBack = onHome) {
             Pill(if (selecting) "다 됐어요" else "선택", { selecting = !selecting; picked.clear() }, primary = selecting)
         }
         Panel(modifier = Modifier.fillMaxWidth()) {
@@ -327,7 +359,7 @@ fun GalleryScreen(
         if (shown.isEmpty()) {
             Panel(modifier = Modifier.fillMaxWidth()) {
                 Text(if (files.isEmpty()) "아직 올린 파일이 없어요" else "여기에 맞는 파일이 없어요", fontSize = Size.body18, fontWeight = FontWeight.Bold)
-                Hint("꾸미기 배경, 박물관 사진·영상, 달력 그림으로 고른 파일이 여기 모여요. 앱 안에 복사해 두어서 폰 사진첩에서 지워도 남아요.")
+                Hint("배경, 박물관, 달력 그림으로 고른 파일이 여기 모여요. 앱 안에 복사해 두어서 폰 사진첩에서 지워도 남아요.")
             }
         } else {
             LazyVerticalGrid(GridCells.Fixed(3), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxSize().padding(top = 6.dp)) {
@@ -342,9 +374,9 @@ fun GalleryScreen(
                             .clickable { if (selecting) { if (sel) picked.remove(p) else picked.add(p) } else detail = f },
                     ) {
                         Thumb(p, f.name, Modifier.fillMaxSize())
-                        if (!used[p].isNullOrEmpty()) Text("사용 중", fontSize = 11.sp, color = Color(0xFF111111), modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xE6FFFFFF)).padding(horizontal = 4.dp))
-                        Text(sizeText(f.length()), fontSize = 11.sp, color = Color.White, modifier = Modifier.align(Alignment.BottomStart).padding(4.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xB3000000)).padding(horizontal = 4.dp))
-                        if (gtype(f) != GFilter.PHOTO) Text(gtype(f).label, fontSize = 11.sp, color = Color(0xFF111111), modifier = Modifier.align(Alignment.TopStart).padding(4.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFFFFE36E)).padding(horizontal = 4.dp))
+                        if (!used[p].isNullOrEmpty()) Text("사용 중", fontSize = 12.sp, lineHeight = 15.sp, color = Color(0xFF111111), modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xE6FFFFFF)).padding(horizontal = 4.dp))
+                        Text(sizeText(f.length()), fontSize = 12.sp, lineHeight = 15.sp, color = Color.White, modifier = Modifier.align(Alignment.BottomStart).padding(4.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xB3000000)).padding(horizontal = 4.dp))
+                        if (gtype(f) != GFilter.PHOTO) Text(gtype(f).label, fontSize = 12.sp, lineHeight = 15.sp, color = Color(0xFF111111), modifier = Modifier.align(Alignment.TopStart).padding(4.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFFFFE36E)).padding(horizontal = 4.dp))
                         if (selecting) Box(Modifier.align(Alignment.BottomEnd).padding(4.dp).size(22.dp).clip(CircleShape).background(if (sel) Ink.accent else Color(0x99000000)), contentAlignment = Alignment.Center) {
                             if (sel) LineIcon(Icon.CHECK, Color.White, 16.dp)
                         }
@@ -366,17 +398,17 @@ fun GalleryScreen(
                 }
             },
             confirmButton = { TextButton({ detail = null }) { Text("닫기", fontSize = Size.body) } },
-            dismissButton = { TextButton({ onDelete(listOf(f.absolutePath)); detail = null }) { Text("지우기", color = Ink.danger, fontSize = Size.body) } },
+            dismissButton = { TextButton({ picked.clear(); picked.add(f.absolutePath); detail = null; confirm = true }) { Text("지우기", color = Ink.danger, fontSize = Size.body) } },
         )
     }
     if (confirm) {
         val inUse = picked.count { !used[it].isNullOrEmpty() }
         AlertDialog(
-            onDismissRequest = { confirm = false },
+            onDismissRequest = { confirm = false; if (!selecting) picked.clear() },
             title = { Text("${picked.size}개를 지울까요?", fontSize = Size.body18) },
             text = { Text(if (inUse > 0) "그중 ${inUse}개는 쓰는 중이에요. 지우면 그 배경·전시물·달력 그림도 빠져요." else "되돌릴 수 없어요.", fontSize = Size.sub) },
             confirmButton = { TextButton({ onDelete(picked.toList()); picked.clear(); confirm = false; selecting = false }) { Text("지우기", color = Ink.danger, fontSize = Size.body) } },
-            dismissButton = { TextButton({ confirm = false }) { Text("취소", fontSize = Size.body) } },
+            dismissButton = { TextButton({ confirm = false; if (!selecting) picked.clear() }) { Text("취소", fontSize = Size.body) } },
         )
     }
 }
@@ -387,7 +419,7 @@ fun GalleryPickDialog(files: List<String>, multi: Boolean = false, onDismiss: ()
     val picked = remember { mutableStateListOf<String>() }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("미니 갤러리에서 고르기", fontSize = Size.body18) },
+        title = { Text("앱에 있는 파일에서 고르기", fontSize = Size.body18) },
         text = {
             if (files.isEmpty()) Text("아직 올린 파일이 없어요.", fontSize = Size.body)
             else LazyVerticalGrid(GridCells.Fixed(3), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.heightIn(max = 420.dp)) {

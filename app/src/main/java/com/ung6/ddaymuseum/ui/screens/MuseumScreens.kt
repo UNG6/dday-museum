@@ -1,5 +1,13 @@
 package com.ung6.ddaymuseum.ui.screens
 
+import com.ung6.ddaymuseum.ui.rememberLeave
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.DisposableEffect
+import androidx.activity.compose.BackHandler
+import android.content.res.Configuration
+import android.content.pm.ActivityInfo
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -144,7 +152,7 @@ fun openLink(ctx: Context, url: String) {
 @Composable
 fun KindBadge(i: MuseumItem) {
     Text(
-        kindBadge(i), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (i.kind == MuseumKind.GIF || i.kind == MuseumKind.VIDEO || i.kind == MuseumKind.PHOTO) Color(0xFF111111) else Color.White,
+        kindBadge(i), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, color = if (i.kind == MuseumKind.GIF || i.kind == MuseumKind.VIDEO || i.kind == MuseumKind.PHOTO) Color(0xFF111111) else Color.White,
         modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(badgeColor(i.kind)).padding(horizontal = 5.dp, vertical = 1.dp),
     )
 }
@@ -156,11 +164,12 @@ fun thumbOf(i: MuseumItem): String? = i.thumb ?: when (i.kind) {
 }
 
 /** 박물관에서 지금 보이는 순서(필터·정렬 적용). 크게 보기의 이전·다음도 이 순서를 따른다. */
-fun museumOrder(data: AppData, filter: String, category: String?): List<MuseumItem> {
+fun museumOrder(data: AppData, filter: String, category: String?, query: String = ""): List<MuseumItem> {
     val f = MFilter.entries.find { it.name == filter } ?: MFilter.ALL
     val list = data.museum.filter {
         when (f) { MFilter.ALL -> true; MFilter.CLIP -> it.isClip(); MFilter.MEDIA -> it.isMedia(); MFilter.LINK -> it.isLink() }
     }.filter { category == null || it.category == category }
+        .filter { query.isBlank() || listOf(it.title, it.category, it.note, it.url).any { s -> s.contains(query.trim(), ignoreCase = true) } }
     return when (data.settings.museumSort) {
         "new" -> list.sortedByDescending { it.createdAt }
         "old" -> list.sortedBy { it.createdAt }
@@ -180,21 +189,27 @@ fun MuseumScreen(
     onHome: () -> Unit,
     onAdd: () -> Unit,
     onNews: () -> Unit,
-    onOpen: (id: String, filter: String, category: String?) -> Unit,
+    onOpen: (id: String, filter: String, category: String?, query: String) -> Unit,
     onMove: (String, String) -> Unit,
     onSort: (String) -> Unit,
 ) {
     var filter by rememberSaveable { mutableStateOf(MFilter.ALL.name) }
     var category by rememberSaveable { mutableStateOf<String?>(null) }
     var sortOpen by remember { mutableStateOf(false) }
-    val items = museumOrder(data, filter, category)
+    var query by rememberSaveable { mutableStateOf("") }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    val items = museumOrder(data, filter, category, query)
     val newCount = data.news.count { !it.seen }
     val ml = layout.screen("mus", "ml")
     val ctx = LocalContext.current
     val sizes = remember(data.museum) { data.museum.associate { it.id to (it.file?.let { f -> File(f).length() } ?: 0L) } }
 
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 16.dp)) {
-        TopBar("클립 박물관", onHome = onHome) { IconButton(Icon.PLUS, "박물관에 추가", onAdd) }
+        TopBar("클립 박물관", onHome = onHome) {
+            if (data.museum.isNotEmpty()) IconButton(if (searching) Icon.CLOSE else Icon.SEARCH, if (searching) "찾기 닫기" else "찾기", { searching = !searching; query = "" })
+            IconButton(Icon.PLUS, "박물관에 추가", onAdd)
+        }
+        if (searching) Input(query, { query = it }, "이름·분류로 찾기")
         ChipRow {
             Chip("새 소식${if (newCount > 0) " $newCount" else ""}", false, onNews, outlined = true)
             MFilter.entries.forEach { f ->
@@ -207,7 +222,7 @@ fun MuseumScreen(
             Box {
                 Chip(sortName(data.settings.museumSort) + " ▾", false, { sortOpen = true }, outlined = true)
                 DropdownMenu(sortOpen, { sortOpen = false }) {
-                    listOf("manual", "new", "old", "name").forEach { s ->
+                    listOf("manual", "new").forEach { s ->
                         DropdownMenuItem(text = { Text(sortName(s), fontSize = Size.body) }, onClick = { onSort(s); sortOpen = false })
                     }
                 }
@@ -216,32 +231,32 @@ fun MuseumScreen(
         VGap(8.dp)
         if (items.isEmpty()) {
             Panel(pa = ml.pa, radius = ml.r.dp, modifier = Modifier.fillMaxWidth()) {
-                Text(if (data.museum.isEmpty()) "아직 전시물이 없어요" else "여기에 맞는 전시물이 없어요", fontSize = Size.body18, fontWeight = FontWeight.Bold)
-                Hint("유튜브 영상의 좋아하는 구간, 사진·영상·GIF, X·인스타 게시물 링크를 모아 둘 수 있어요.")
-                Pill("+ 추가하기", onAdd, primary = true)
+                Text(if (data.museum.isEmpty()) "아직 전시물이 없어요" else if (query.isNotBlank()) "'$query'와 맞는 게 없어요" else "여기에 맞는 전시물이 없어요", fontSize = Size.body18, fontWeight = FontWeight.Bold)
+                if (query.isBlank()) Hint("유튜브 영상의 좋아하는 구간, 사진·영상·GIF, X·인스타 게시물 링크를 모아 둘 수 있어요.")
+                if (query.isBlank()) Pill("+ 추가하기", onAdd, primary = true)
             }
             return@Column
         }
         ReorderableList(
             items = items,
-            canReorder = data.settings.museumSort == "manual" && filter == MFilter.ALL.name && category == null,
+            canReorder = data.settings.museumSort == "manual" && filter == MFilter.ALL.name && category == null && query.isBlank(),
             onMove = onMove,
             key = { it.id },
         ) { item, handle ->
             Panel(pa = ml.pa, radius = ml.r.dp, padding = 0.dp, modifier = Modifier.fillMaxWidth()) {
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = 76.dp).clickable { onOpen(item.id, filter, category) }.padding(8.dp),
+                    Modifier.fillMaxWidth().heightIn(min = 76.dp).clickable { onOpen(item.id, filter, category, query) }.padding(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (data.settings.museumSort == "manual" && filter == MFilter.ALL.name && category == null) {
-                        Box(handle.size(32.dp, 48.dp), contentAlignment = Alignment.Center) { LineIcon(Icon.HANDLE, Ink.faint, 20.dp) }
+                    if (handle != Modifier) {
+                        Box(handle.size(48.dp), contentAlignment = Alignment.Center) { LineIcon(Icon.HANDLE, Ink.faint, 20.dp) }
                     }
                     Box(Modifier.width(104.dp).aspectRatio(16f / 10f).clip(RoundedCornerShape(8.dp))) {
                         Thumb(thumbOf(item), item.title, Modifier.fillMaxSize())
                         Box(Modifier.padding(4.dp).align(Alignment.TopStart)) { KindBadge(item) }
                         val corner = rangeText(item) ?: if (item.isLink()) "링크" else sizes[item.id]?.takeIf { it > 0 }?.let(::sizeText)
                         corner?.let {
-                            Text(it, fontSize = 11.sp, color = Color.White, modifier = Modifier.align(Alignment.BottomEnd).padding(3.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xB3000000)).padding(horizontal = 4.dp))
+                            Text(it, fontSize = 12.sp, lineHeight = 15.sp, color = Color.White, modifier = Modifier.align(Alignment.BottomEnd).padding(3.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xB3000000)).padding(horizontal = 4.dp))
                         }
                     }
                     Column(Modifier.weight(1f).padding(start = 12.dp)) {
@@ -256,6 +271,7 @@ fun MuseumScreen(
 
 // ======================= 크게 보기 =======================
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MuseumViewScreen(
     data: AppData,
@@ -264,6 +280,7 @@ fun MuseumViewScreen(
     onBack: () -> Unit,
     onSave: (MuseumItem) -> Unit,
     onRemove: (String) -> Unit,
+    onEditRange: (String) -> Unit = {},
 ) {
     var id by rememberSaveable { mutableStateOf(startId) }
     val idx = order.indexOfFirst { it.id == id }.coerceAtLeast(0)
@@ -275,13 +292,37 @@ fun MuseumViewScreen(
     var catOpen by remember { mutableStateOf(false) }
     val control = remember(item.id) { YtControl() }
 
+    // 폰을 눕히거나 '크게'를 누르면 영상만 화면 가득. 같은 재생기를 옮겨 쓰므로 처음으로 돌아가지 않는다.
+    val land = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val activity = ctx as? android.app.Activity
+    fun turn(on: Boolean) { activity?.requestedOrientation = if (on) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+    var big by rememberSaveable { mutableStateOf(false) }
+    DisposableEffect(Unit) { onDispose { turn(false) } }
+    val playable = item.kind == MuseumKind.YOUTUBE || (item.kind == MuseumKind.VIDEO && item.file != null && File(item.file).exists())
+    val mutedNow by rememberUpdatedState(muted)
+    val player = remember(item.id, item.startSec, item.endSec) {
+        movableContentOf {
+            if (item.kind == MuseumKind.YOUTUBE) YouTubePlayer(item.videoId, item.startSec, item.endSec, mutedNow, control, Modifier.fillMaxSize())
+            else VideoPlayer(item.file!!, mutedNow, Modifier.fillMaxSize())
+        }
+    }
+    if (land && playable) {
+        BackHandler(enabled = big) { big = false; turn(false) }
+        Box(Modifier.fillMaxSize().background(Color.Black)) { player()
+            Box(Modifier.align(Alignment.TopEnd).padding(12.dp).clip(RoundedCornerShape(50)).background(Color(0x80000000))) {
+                IconButton(Icon.CLOSE, "작게", { if (big) { big = false; turn(false) } else onBack() }, tint = Color.White)
+            }
+        }
+        return
+    }
+
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 12.dp)) {
         TopBar("${idx + 1} / ${order.size}", onBack = onBack)
         Column(Modifier.verticalScroll(rememberScrollState())) {
             when (item.kind) {
                 MuseumKind.YOUTUBE -> {
                     Box(Modifier.fillMaxWidth().aspectRatio(if (item.shorts) 9f / 12f else 16f / 9f).clip(RoundedCornerShape(10.dp)).background(Color.Black)) {
-                        YouTubePlayer(item.videoId, item.startSec, item.endSec, muted, control, Modifier.fillMaxSize())
+                        player()
                     }
                     control.error?.let { Hint(it) }
                     VGap(8.dp)
@@ -292,9 +333,11 @@ fun MuseumViewScreen(
                                 "   ${Net.mmss((control.current - item.startSec).coerceAtLeast(0f))} / ${Net.mmss((end - item.startSec).coerceAtLeast(0f))}",
                             fontSize = Size.sub, color = Ink.sub,
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Pill("다시 재생", { control.replay() })
-                            Pill(if (muted) "소리 켬" else "소리 끔", { muted = !muted })
+                            Pill("크게", { big = true; turn(true) })
+                            Pill(if (muted) "소리 켜기" else "소리 끄기", { muted = !muted })
+                            Pill("구간 고치기", { onEditRange(item.id) })
                             Pill("YT 앱으로", { openLink(ctx, "https://www.youtube.com/watch?v=${item.videoId}&t=${item.startSec.toInt()}s") })
                         }
                     }
@@ -303,10 +346,10 @@ fun MuseumViewScreen(
                 MuseumKind.VIDEO -> {
                     if (item.file != null && File(item.file).exists()) {
                         Box(Modifier.fillMaxWidth().aspectRatio(9f / 12f).clip(RoundedCornerShape(10.dp)).background(Color.Black)) {
-                            VideoPlayer(item.file, muted, Modifier.fillMaxSize())
+                            player()
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { Pill(if (muted) "소리 켬" else "소리 끔", { muted = !muted }) }
-                    } else Hint("파일이 없어요(갤러리에서 지웠을 수 있어요).")
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { Pill("크게", { big = true; turn(true) }); Pill(if (muted) "소리 켜기" else "소리 끄기", { muted = !muted }) }
+                    } else Hint("파일이 없어요(저장 공간에서 지웠을 수 있어요).")
                 }
                 MuseumKind.X, MuseumKind.INSTAGRAM, MuseumKind.LINK -> {
                     Panel(modifier = Modifier.fillMaxWidth()) {
@@ -320,7 +363,7 @@ fun MuseumViewScreen(
                     }
                     VGap(8.dp)
                     val appName = when (item.kind) { MuseumKind.X -> "X 앱으로 열기"; MuseumKind.INSTAGRAM -> "인스타 앱으로 열기"; else -> "링크 열기" }
-                    Pill(appName, { openLink(ctx, item.url) }, primary = true, modifier = Modifier.fillMaxWidth())
+                    Pill(appName, { openLink(ctx, item.url) }, primary = true, modifier = Modifier.fillMaxWidth(), wide = true)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Pill("링크 복사", {
                             ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("링크", item.url))
@@ -346,12 +389,12 @@ fun MuseumViewScreen(
             }
             VGap(10.dp)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Pill("‹ 이전", { if (idx > 0) id = order[idx - 1].id }, modifier = Modifier.weight(1f))
-                Pill("다음 ›", { if (idx < order.lastIndex) id = order[idx + 1].id }, modifier = Modifier.weight(1f))
+                Pill("‹ 이전", { if (idx > 0) id = order[idx - 1].id }, modifier = Modifier.weight(1f), wide = true)
+                Pill("다음 ›", { if (idx < order.lastIndex) id = order[idx + 1].id }, modifier = Modifier.weight(1f), wide = true)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Pill("이름 고치기", { rename = true }, modifier = Modifier.weight(1f))
-                Pill("빼기", { confirm = true }, danger = true, modifier = Modifier.weight(1f))
+                Pill("이름 고치기", { rename = true }, modifier = Modifier.weight(1f), wide = true)
+                Pill("빼기", { confirm = true }, danger = true, modifier = Modifier.weight(1f), wide = true)
             }
             VGap(24.dp)
         }
@@ -370,7 +413,7 @@ fun MuseumViewScreen(
         AlertDialog(
             onDismissRequest = { confirm = false },
             title = { Text("박물관에서 뺄까요?", fontSize = Size.body18) },
-            text = { Text(if (item.file != null) "파일은 미니 갤러리에 남아요. 갤러리에서 지울 수 있어요." else "링크만 빠져요.", fontSize = Size.sub) },
+            text = { Text(if (item.file != null) "파일은 앱에 남아요. 설정 → 저장 공간에서 지울 수 있어요." else "링크만 빠져요.", fontSize = Size.sub) },
             confirmButton = {
                 TextButton({
                     confirm = false
@@ -420,34 +463,40 @@ fun MuseumAddScreen(
     onBack: () -> Unit,
     onSave: (List<MuseumItem>) -> Unit,
     onAddCategory: (String) -> Unit,
+    /** 있으면 이 클립의 구간·이름을 고친다. */
+    existing: MuseumItem? = null,
 ) {
     var tab by rememberSaveable { mutableStateOf(initialTab) }
-    var category by rememberSaveable { mutableStateOf(data.categories.firstOrNull() ?: "기본") }
+    var category by rememberSaveable { mutableStateOf(existing?.category ?: data.categories.firstOrNull() ?: "기본") }
     val scope = rememberCoroutineScope()
 
     // 유튜브
-    var ytUrl by rememberSaveable { mutableStateOf(if (Net.kindOfLink(initialUrl) == MuseumKind.YOUTUBE) initialUrl else "") }
+    var ytUrl by rememberSaveable { mutableStateOf(existing?.url ?: if (Net.kindOfLink(initialUrl) == MuseumKind.YOUTUBE) initialUrl else "") }
     val yt = Net.youtubeId(ytUrl)
-    var start by rememberSaveable { mutableFloatStateOf(Net.youtubeStart(ytUrl)) }
-    var end by rememberSaveable { mutableFloatStateOf(0f) }
+    var start by rememberSaveable { mutableFloatStateOf(existing?.startSec ?: Net.youtubeStart(ytUrl)) }
+    var end by rememberSaveable { mutableFloatStateOf(existing?.endSec ?: 0f) }
     var startText by rememberSaveable { mutableStateOf(Net.mmss(start)) }
-    var endText by rememberSaveable { mutableStateOf("") }
-    var ytName by rememberSaveable { mutableStateOf("") }
+    var endText by rememberSaveable { mutableStateOf(if (end > 0) Net.mmss(end) else "") }
+    var ytName by rememberSaveable { mutableStateOf(existing?.title ?: "") }
+    // 처음 링크의 시각은 이미 넣어 두었다. 링크를 바꿨을 때만 시작 시각을 다시 읽는다.
+    var lastId by rememberSaveable { mutableStateOf(Net.youtubeId(ytUrl)?.first) }
     val control = remember(yt?.first) { YtControl() }
     var addMuted by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(yt?.first) {
         if (yt != null && ytName.isBlank()) Net.youtubeTitle(ytUrl)?.let { ytName = it.first }
-        if (yt != null) { start = Net.youtubeStart(ytUrl); startText = Net.mmss(start) }
+        if (yt != null && yt.first != lastId) { start = Net.youtubeStart(ytUrl); startText = Net.mmss(start); end = 0f; endText = ""; lastId = yt.first }
     }
 
     // 사진·영상
     val queue = remember { mutableStateListOf<ImportedMedia>() }
+    var failed by remember { mutableStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     var galleryOpen by remember { mutableStateOf(false) }
     val pickMany = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(30)) { uris ->
         if (uris.isNotEmpty()) scope.launch {
             busy = true
-            uris.forEach { u -> runCatching { importMedia(u) }.getOrNull()?.let { queue += it } }
+            failed = 0
+            uris.forEach { u -> runCatching { importMedia(u) }.getOrNull()?.let { queue += it } ?: run { failed++ } }
             busy = false
         }
     }
@@ -470,10 +519,12 @@ fun MuseumAddScreen(
         }
     }
 
+    // 제목을 못 받아도 나중에 알아볼 수 있게 날짜를 붙인다.
+    val clipName = java.time.LocalDate.now().let { "유튜브 클립 ${it.monthValue}.${it.dayOfMonth}" }
     fun save() {
         when (tab) {
-            0 -> if (yt != null) onSave(listOf(MuseumItem(
-                id = UUID.randomUUID().toString().take(12), kind = MuseumKind.YOUTUBE, title = ytName.ifBlank { "유튜브 클립" },
+            0 -> if (yt != null) onSave(listOf(if (existing != null) existing.copy(title = ytName.ifBlank { clipName }, category = category, url = ytUrl.trim(), videoId = yt.first, shorts = yt.second, startSec = start, endSec = end) else MuseumItem(
+                id = UUID.randomUUID().toString().take(12), kind = MuseumKind.YOUTUBE, title = ytName.ifBlank { clipName },
                 category = category, url = ytUrl.trim(), videoId = yt.first, shorts = yt.second, startSec = start, endSec = end,
             )))
             1 -> if (queue.isNotEmpty()) onSave(queue.mapIndexed { i, m ->
@@ -486,24 +537,28 @@ fun MuseumAddScreen(
             )))
         }
     }
-    val canSave = when (tab) { 0 -> yt != null; 1 -> queue.isNotEmpty() && !busy; else -> linkUrl.startsWith("http") }
+    val upsideDown = end > 0 && end <= start
+    val canSave = when (tab) { 0 -> yt != null && !upsideDown; 1 -> queue.isNotEmpty() && !busy; else -> linkUrl.startsWith("http") }
+    val changed = if (existing != null) start != existing.startSec || end != existing.endSec || ytName != existing.title || category != existing.category || ytUrl != existing.url
+    else ytUrl.isNotBlank() || queue.isNotEmpty() || linkUrl.isNotBlank()
+    val leave = rememberLeave(changed, if (canSave) ({ save() }) else null, onBack)
 
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 12.dp)) {
-        TopBar("박물관에 추가", onBack = onBack) { Pill(if (busy) "불러오는 중" else "저장", { if (canSave) save() }, primary = canSave) }
-        Segmented(listOf("유튜브", "사진·영상", "X·인스타"), tab) { tab = it }
+        TopBar(if (existing != null) "클립 고치기" else "박물관에 추가", onBack = leave) { Pill(if (busy) "불러오는 중" else "저장", { if (canSave) save() }, primary = canSave) }
+        if (existing == null) Segmented(listOf("유튜브", "사진·영상", "X·인스타"), tab) { tab = it }
         VGap(8.dp)
         Column(Modifier.verticalScroll(rememberScrollState())) {
             when (tab) {
                 0 -> {
                     if (yt != null) {
                         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)).background(Color.Black)) {
-                            YouTubePlayer(yt.first, start, end, addMuted, control, Modifier.fillMaxSize())
+                            YouTubePlayer(yt.first, start, end, addMuted, control, Modifier.fillMaxSize(), loop = false)
                         }
                         control.error?.let { Hint(it) }
                         VGap(6.dp)
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                             Pill(if (addMuted) "소리 켜기" else "소리 끄기", { addMuted = !addMuted })
-                            Pill("구간 처음부터", { control.seek(start) })
+                            Pill("구간 미리보기", { control.preview() })
                         }
                         val dur = control.duration
                         if (dur > 0) {
@@ -538,6 +593,7 @@ fun MuseumAddScreen(
                                     Pill("지금 위치", { end = control.current; endText = Net.mmss(end) })
                                 }
                             }
+                            if (upsideDown) Text("끝이 시작보다 앞이에요. 시각을 고쳐 주세요.", fontSize = Size.sub, color = Ink.danger)
                             Hint("영상을 보다가 '지금 위치'를 누르면 그 시각이 들어가요. 저장하면 이 구간만 반복해서 봐요.")
                             SectionLabel("이름")
                             Input(ytName, { ytName = it }, "영상 제목")
@@ -547,8 +603,8 @@ fun MuseumAddScreen(
                 1 -> {
                     Panel(modifier = Modifier.fillMaxWidth()) {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Pill("폰 갤러리에서", { pickMany.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }, primary = true)
-                            Pill("미니 갤러리에서", { galleryOpen = true })
+                            Pill("폰 사진첩에서", { pickMany.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }, primary = true)
+                            Pill("앱에 있는 파일", { galleryOpen = true })
                         }
                         Hint("여러 개를 한 번에 고를 수 있어요. 원본 크기 그대로 넣어요.")
                     }
@@ -558,14 +614,15 @@ fun MuseumAddScreen(
                             Text("올릴 파일 ${queue.size}개", fontSize = Size.body18, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                             if (queue.isNotEmpty()) Pill("모두 빼기", { queue.clear() })
                         }
+                        if (failed > 0) Text("${failed}개는 읽지 못했어요.", fontSize = Size.sub, color = Ink.danger)
                         if (queue.isEmpty()) Hint(if (busy) "불러오는 중…" else "아직 고른 파일이 없어요.")
                         else Hint("저장하면 ${queue.size}개가 각각 따로 전시돼요.")
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             queue.toList().forEach { m ->
                                 Box(Modifier.size(96.dp).clip(RoundedCornerShape(8.dp))) {
                                     Thumb(m.path, "올릴 파일", Modifier.fillMaxSize())
-                                    Text(sizeText(File(m.path).length()), fontSize = 11.sp, color = Color.White, modifier = Modifier.align(Alignment.BottomStart).padding(3.dp).background(Color(0xB3000000)).padding(horizontal = 3.dp))
-                                    Text(when (m.type) { BgType.GIF -> "GIF"; BgType.VIDEO -> "영상"; else -> "사진" }, fontSize = 11.sp, color = Color(0xFF111111), modifier = Modifier.align(Alignment.TopEnd).padding(3.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFFFFE36E)).padding(horizontal = 4.dp))
+                                    Text(sizeText(File(m.path).length()), fontSize = 12.sp, lineHeight = 15.sp, color = Color.White, modifier = Modifier.align(Alignment.BottomStart).padding(3.dp).background(Color(0xB3000000)).padding(horizontal = 3.dp))
+                                    Text(when (m.type) { BgType.GIF -> "GIF"; BgType.VIDEO -> "영상"; else -> "사진" }, fontSize = 12.sp, lineHeight = 15.sp, color = Color(0xFF111111), modifier = Modifier.align(Alignment.TopEnd).padding(3.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFFFFE36E)).padding(horizontal = 4.dp))
                                     Box(Modifier.align(Alignment.BottomEnd).size(36.dp).clickable(onClickLabel = "빼기") { queue.remove(m) }, contentAlignment = Alignment.Center) {
                                         Box(Modifier.size(22.dp).clip(RoundedCornerShape(50)).background(Color(0xCC000000)), contentAlignment = Alignment.Center) { LineIcon(Icon.CLOSE, Color.White, 14.dp) }
                                     }
@@ -587,10 +644,9 @@ fun MuseumAddScreen(
                                 Thumb(linkThumb, "썸네일", Modifier.fillMaxSize())
                                 Box(Modifier.padding(6.dp)) { KindBadge(MuseumItem("", Net.kindOfLink(linkUrl), "")) }
                             }
-                            Hint(if (!linkTried) "미리보기를 가져오는 중…" else if (linkThumb == null) "미리보기를 못 가져왔어요(X·인스타는 막혀 있을 때가 많아요). 썸네일을 직접 넣을 수 있어요." else "가져온 미리보기")
+                            Hint(if (!linkTried) "미리보기를 가져오는 중…" else if (linkThumb == null) "미리보기를 못 가져왔어요(X·인스타는 막혀 있을 때가 많아요). 사진이나 스크린샷을 직접 넣을 수 있어요." else "가져온 미리보기")
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Pill("썸네일 바꾸기", { pickThumb.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) })
-                                Pill("스크린샷으로", { pickThumb.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) })
+                                Pill("사진·스크린샷 넣기", { pickThumb.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) })
                             }
                             SectionLabel("이름")
                             Input(linkName, { linkName = it }, "게시물 이름")

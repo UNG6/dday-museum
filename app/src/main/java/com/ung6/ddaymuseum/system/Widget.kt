@@ -20,13 +20,33 @@ import kotlin.math.min
  * 배경·글씨체·색은 꾸미기 그대로, 모션·영상 움직임은 없다(첫 장면).
  */
 class DDayWidget : AppWidgetProvider() {
-    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = later {
         val data = Repo.get(context).data.value
         ids.forEach { draw(context, manager, it, data) }
         Alarms.schedule(context)
     }
 
-    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, newOptions: Bundle) {
+    /** 앱의 '위젯 놓기' 버튼으로 놓인 위젯: 그 D-day를 이어 준다. */
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != ACTION_PINNED) { super.onReceive(context, intent); return }
+        val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+        val dday = intent.getStringExtra(EXTRA_DDAY) ?: return
+        if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return
+        val repo = Repo.get(context)
+        repo.update { a -> a.copy(widgets = a.widgets + (id.toString() to dday)) }
+        later {
+            draw(context, AppWidgetManager.getInstance(context), id, repo.data.value)
+            Alarms.schedule(context)
+        }
+    }
+
+    /** 그림 그리기는 뒤에서 한다(화면이 멈칫하지 않게). */
+    private fun later(block: () -> Unit) {
+        val done = goAsync()
+        Thread { try { runCatching(block) } finally { done?.finish() } }.start()
+    }
+
+    override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, newOptions: Bundle) = later {
         draw(context, manager, id, Repo.get(context).data.value)
     }
 
@@ -35,6 +55,10 @@ class DDayWidget : AppWidgetProvider() {
     }
 
     companion object {
+        const val ACTION_PINNED = "com.ung6.ddaymuseum.PINNED"
+        const val EXTRA_DDAY = "dday"
+        fun count(context: Context) = AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, DDayWidget::class.java)).size
+
         fun updateAll(context: Context, data: AppData = Repo.get(context).data.value) {
             val m = AppWidgetManager.getInstance(context)
             m.getAppWidgetIds(ComponentName(context, DDayWidget::class.java)).forEach { draw(context, m, it, data) }

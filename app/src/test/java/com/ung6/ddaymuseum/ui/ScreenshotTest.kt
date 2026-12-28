@@ -123,7 +123,7 @@ class ScreenshotTest {
         com.ung6.ddaymuseum.ui.screens.EventEditScreen(sample.events[0], false, sample, {}, { _, _, _, _ -> }, {})
     }
     @Test fun museum() = shot("13_museum") {
-        com.ung6.ddaymuseum.ui.screens.MuseumScreen(sample, layout, {}, {}, {}, { _, _, _ -> }, { _, _ -> }, {})
+        com.ung6.ddaymuseum.ui.screens.MuseumScreen(sample, layout, {}, {}, {}, { _, _, _, _ -> }, { _, _ -> }, {})
     }
     @Test fun museumView() = shot("14_museum_view_x") {
         com.ung6.ddaymuseum.ui.screens.MuseumViewScreen(sample, sample.museum, "m4", {}, {}, {})

@@ -31,15 +31,21 @@ class Repo private constructor(private val context: Context) {
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; prettyPrint = false }
     private val file = File(context.filesDir, "app.json")
+    /** 바로 전 저장 상태. */
+    private val prev = File(context.filesDir, "app.prev.json")
+    /** 백업에서 되돌리기 직전 상태. */
+    private val beforeRestore = File(context.filesDir, "app.before-restore.json")
     private val _data = MutableStateFlow(load())
     val data: StateFlow<AppData> = _data.asStateFlow()
 
-    private fun load(): AppData = try {
-        if (file.exists()) json.decodeFromString(AppData.serializer(), file.readText()) else AppData()
-    } catch (e: Exception) {
-        // 읽기에 실패하면 원본을 남겨 두고 빈 데이터로 시작한다.
-        file.copyTo(File(context.filesDir, "app.broken.${System.currentTimeMillis()}.json"), overwrite = true)
-        AppData()
+    private fun load(): AppData {
+        // 저장 파일이 깨졌으면 바로 전 상태를, 그것도 안 되면 빈 데이터를 쓴다.
+        for (f in listOf(file, prev)) {
+            if (!f.exists()) continue
+            runCatching { return json.decodeFromString(AppData.serializer(), f.readText()) }
+                .onFailure { runCatching { f.copyTo(File(context.filesDir, "app.broken.${System.currentTimeMillis()}.json"), overwrite = true) } }
+        }
+        return AppData()
     }
 
     @Synchronized
@@ -48,6 +54,7 @@ class Repo private constructor(private val context: Context) {
         _data.value = next
         val tmp = File(context.filesDir, "app.json.tmp")
         tmp.writeText(json.encodeToString(AppData.serializer(), next))
+        if (file.exists()) file.renameTo(prev)
         tmp.renameTo(file)
         cleanUnusedFonts(next)
         listeners.forEach { runCatching { it(next) } }
@@ -103,7 +110,9 @@ class Repo private constructor(private val context: Context) {
 
     /** 안 쓰는 글씨체 파일을 지운다. (사진·영상은 갤러리에 남겨 두고, 갤러리에서 지운다.) */
     private fun cleanUnusedFonts(d: AppData) {
-        val used = d.customFonts.map { it.file }.toSet()
+        // 되돌리기를 취소하면 옛 글씨체가 다시 필요하므로 그것도 쓰는 중으로 본다.
+        val old = if (beforeRestore.exists()) runCatching { json.decodeFromString(AppData.serializer(), beforeRestore.readText()).customFonts }.getOrElse { return } else emptyList()
+        val used = (d.customFonts + old).map { it.file }.toSet()
         File(context.filesDir, "fonts").listFiles()?.forEach { f ->
             // 방금 고른 파일(아직 저장 전)은 지우지 않게 10분 여유를 둔다.
             if (f.absolutePath !in used && System.currentTimeMillis() - f.lastModified() > 10 * 60 * 1000) f.delete()
@@ -194,7 +203,18 @@ class Repo private constructor(private val context: Context) {
         // 다른 폰에서 만든 백업이면 파일 경로 앞부분이 다를 수 있어서 이 폰 경로로 바꾼다.
         val fixed = Regex("\"[^\"]*?/files/(media|fonts)/").replace(raw) { m -> "\"$root/${m.groupValues[1]}/" }
         val restored = json.decodeFromString(AppData.serializer(), fixed)
-        update { restored }
+        beforeRestore.writeText(json.encodeToString(AppData.serializer(), data.value))
+        // 위젯 연결은 이 폰의 것을 그대로 두고, 사용법은 다시 띄우지 않는다.
+        update { now -> restored.copy(widgets = now.widgets, settings = restored.settings.copy(guideSeen = true)) }
+    }
+
+    fun canUndoRestore() = beforeRestore.exists()
+
+    /** 되돌리기를 취소하고 그 직전 상태로. */
+    fun undoRestore() {
+        val before = json.decodeFromString(AppData.serializer(), beforeRestore.readText())
+        update { now -> before.copy(widgets = now.widgets) }
+        beforeRestore.delete()
     }
 }
 

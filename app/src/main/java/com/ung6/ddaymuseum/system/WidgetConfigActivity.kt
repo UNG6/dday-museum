@@ -62,7 +62,7 @@ class WidgetConfigActivity : ComponentActivity() {
                     TopBar("위젯에 띄울 D-day", onBack = { finish() })
                     Panel(modifier = Modifier.fillMaxWidth()) {
                         val cur = data.widgets[id.toString()]
-                        Radio(cur.isNullOrEmpty(), "홈 큰 칸과 같은 D-day", "홈에 띄운 D-day를 바꾸면 위젯도 따라 바뀌어요") { choose("") }
+                        Radio(cur.isNullOrEmpty(), "앱 홈과 같은 D-day", "앱 홈의 D-day를 바꾸면 위젯도 따라 바뀌어요") { choose("") }
                         data.ddays.forEach { d ->
                             Radio(cur == d.id, d.name, DDayCalc.view(d).label) { choose(d.id) }
                         }
