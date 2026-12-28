@@ -225,6 +225,20 @@ class FlowTest {
         shot("55_cal_adjust", true)
     }
 
+    private fun full(style: String): AppData {
+        val d = sample(Background(type = BgType.IMAGE, file = photo("z.png", 900, 1900, true)))
+        return d.copy(settings = d.settings.copy(uiStyle = style))
+    }
+    @Test @Config(qualifiers = "w360dp-h640dp-xxhdpi") fun shortPhone() { start(full("B")); shot("60_short_home", true); rule.onNodeWithText("꾸미기").performClick(); shot("61_short_deco", true) }
+    @Test @Config(qualifiers = "w833dp-h384dp-land-xxhdpi") fun landscape() { start(full("B")); shot("62_land_home", true); rule.onNodeWithText("달력").performScrollTo().performClick(); shot("63_land_cal", true) }
+    @Test fun paperTheme() {
+        start(full("C")); shot("64_paper_home", true)
+        rule.onNodeWithText("D-23").performClick(); shot("65_paper_detail", true)
+        rule.onNodeWithText("편집").performClick(); shot("66_paper_edit", true)
+    }
+    @Test fun paperGuide() { start(AppData(settings = Settings(uiStyle = "C", appFont = "pretendard"))); rule.onNodeWithText("다음").performClick(); shot("67_paper_guide") }
+    @Test fun paperDecorate() { start(full("C")); rule.onNodeWithText("꾸미기").performClick(); shot("68_paper_deco", true) }
+
     /** C4: 저장 파일이 깨지면 바로 전 상태로 */
     @Test fun brokenFileFallsBack() {
         val make = Repo::class.java.getDeclaredConstructor(Context::class.java).apply { isAccessible = true }
