@@ -1,10 +1,7 @@
 package com.ung6.ddaymuseum.ui.screens
 
 import com.ung6.ddaymuseum.ui.rememberPanelFloor
-import com.ung6.ddaymuseum.ui.Panel
-import com.ung6.ddaymuseum.ui.LocalPanelFloor
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.runtime.CompositionLocalProvider
 import com.ung6.ddaymuseum.ui.rememberToday
 import com.ung6.ddaymuseum.ui.rememberMediaSize
 import com.ung6.ddaymuseum.ui.HomeMetrics
@@ -253,10 +250,9 @@ fun DecorateScreen(
         }
         val floor = rememberPanelFloor(decor.bg)
         Box(Modifier.fillMaxWidth().padding(top = top), contentAlignment = Alignment.TopCenter) {
-            if (moved) Box(Modifier.fillMaxWidth(hero.w / 100f).padding(pad)) { label() }
-            else CompositionLocalProvider(LocalPanelFloor provides floor) {
-                Panel(pa = hero.pa, radius = hero.r.dp, padding = pad, modifier = Modifier.fillMaxWidth(hero.w / 100f)) { label() }
-            }
+            // 칸 하나로 두고 바탕만 없앤다(글씨를 끌기 시작할 때 등장 모션이 다시 돌지 않게).
+            val card = if (moved) Modifier else Modifier.clip(RoundedCornerShape(hero.r.dp)).background(Ink.panel(maxOf(hero.pa, floor)))
+            Box(Modifier.fillMaxWidth(hero.w / 100f).then(card).padding(pad)) { label() }
         }
 
         // 위 막대: 취소 · 꾸미기 · 저장

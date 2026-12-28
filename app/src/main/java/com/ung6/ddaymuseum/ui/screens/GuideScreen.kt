@@ -50,7 +50,7 @@ private class Page(val title: String, val lines: List<String>, val art: @Composa
 @Composable
 fun GuideScreen(hasDDay: Boolean, onClose: () -> Unit, onAdd: () -> Unit, startPage: Int = 0, onRestore: () -> Unit = {}) {
     val pages = listOf(
-        Page("날짜만 정하면 끝", listOf("이름과 날짜를 정하면 D-day가 만들어져요.", "반복, 100일째 세기, 알림은 '더 정하기'에 있어요.")) { ArtAdd() },
+        Page("날짜만 정하면 끝", listOf("이름과 날짜를 정하면 D-day가 만들어져요.", "알림도 바로 켤 수 있고, 반복은 '더 정하기'에 있어요.")) { ArtAdd() },
         Page("내 사진 위에 띄워요", listOf("홈에서 '꾸미기'를 누르고 사진·GIF·영상을 골라요.", "사진도 글자도 끌어서 옮기고, 두 손가락으로 키워요.")) { ArtDecorate() },
         Page("폰 화면에도", listOf("D-day를 열면 위젯·배경화면 버튼이 있어요.", "위젯은 밤 12시에 저절로 바뀌어요.")) { ArtPhone() },
         Page("좋아하는 걸 모아요", listOf("달력에는 받은 달력 그림을 넣을 수 있어요.", "유튜브에서 '공유 → D-day 박물관'을 누르면 좋아하는 부분만 모아 볼 수 있어요.")) { ArtCollect() },

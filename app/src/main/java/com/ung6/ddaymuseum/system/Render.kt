@@ -159,11 +159,22 @@ object Render {
             if (big.measureText(v.label) <= maxW && small.measureText(v.caption) <= maxW && total <= maxH) break
             unit *= 0.85f
         }
+        // 작은 위젯: 이름·날짜가 너무 작아 못 읽으면 숫자만 크게 보여 준다.
+        val onlyBig = !applyOffset && 16f * unit / pxPerSp < 9f
+        if (onlyBig) {
+            unit = pxPerSp
+            for (i in 0 until 20) {
+                big.textSize = t.sizeSp * unit
+                if (big.measureText(v.label) <= maxW && big.fontSpacing <= maxH) break
+                unit *= 0.9f
+            }
+        }
         if (t.shadow) {
             big.setShadowLayer(big.textSize * 0.08f, 0f, big.textSize * 0.03f, Color.argb(150, 0, 0, 0))
             small.setShadowLayer(small.textSize * 0.15f, 0f, small.textSize * 0.05f, Color.argb(150, 0, 0, 0))
         }
-        val total = big.fontSpacing + small.fontSpacing * 2
+        val smallH = if (onlyBig) 0f else small.fontSpacing
+        val total = big.fontSpacing + smallH * 2
         // 위·아래에 붙일 때는 줄어든 글자 높이로 다시 잰다.
         val centerY = if (topAt != null) topAt + total / 2 else if (bottomAt != null) bottomAt - total / 2 else centerY
         c.save()
@@ -172,12 +183,12 @@ object Render {
             c.rotate(t.rotation, cx, centerY)
         }
         var y = centerY - total / 2
-        y += small.fontSpacing
-        c.drawText(v.caption, cx, y - small.descent(), small)
+        y += smallH
+        if (!onlyBig) c.drawText(v.caption, cx, y - small.descent(), small)
         y += big.fontSpacing
         c.drawText(v.label, cx, y - big.descent(), big)
-        y += small.fontSpacing
-        c.drawText(v.dateText, cx, y - small.descent(), small)
+        y += smallH
+        if (!onlyBig) c.drawText(v.dateText, cx, y - small.descent(), small)
         c.restore()
     }
 
@@ -203,7 +214,7 @@ object Render {
         val frame = loadFor(bg, w, h)
         drawBackground(c, bg, frame, w, h)
         val media = bg.type == BgType.IMAGE || bg.type == BgType.GIF || bg.type == BgType.VIDEO
-        val at = data.settings.widgetText.let { if (it == "auto") (if (media) "bottom" else "mid") else it }
+        val at = data.settings.widgetText.let { if (h / density < 100f) "mid" else if (it == "auto") (if (media) "bottom" else "mid") else it }
         val pad = h * 0.05f
         drawText(
             ctx, c, d, data, w / 2, h / 2, w * 0.9f, if (at == "mid") h * 0.86f else h * 0.5f, density, applyOffset = false,

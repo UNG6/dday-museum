@@ -101,10 +101,10 @@ fun YouTubePlayer(videoId: String, start: Float, end: Float, muted: Boolean, con
         }
         function tick(){try{var t=player.getCurrentTime(),d=player.getDuration();if(E>S&&t>=E){if(PREV){PREV=false;player.pauseVideo();}else if(LOOP){player.seekTo(S,true);}}Android.time(t,d);}catch(x){}setTimeout(tick,250);}
         function replay(){if(player){player.seekTo(S,true);player.playVideo();}}
-        function preview(){if(player){PREV=true;player.seekTo(S,true);player.playVideo();}}
+        function preview(){if(player){PREV=E>S;player.seekTo(S,true);player.playVideo();}}
         function setMute(m){if(!player)return;if(m)player.mute();else player.unMute();}
         function seek(t){if(player)player.seekTo(t,true);}
-        function setRange(s,e){S=s;E=e;}
+        function setRange(s,e){S=s;E=e;PREV=false;}
         </script></body></html>
         """.trimIndent()
     }

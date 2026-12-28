@@ -685,6 +685,7 @@ fun EventEditScreen(
     var pick by remember { mutableStateOf<String?>(null) }
     var confirm by remember { mutableStateOf(false) }
     val today = rememberToday()
+    val blocked = com.ung6.ddaymuseum.ui.rememberNotifyBlocked()
     val save = { onSave(e.copy(name = e.name.trim().ifEmpty { "일정" }), asDDay, showInTab, mode) }
     val leave = rememberLeave(e != initial || asDDay != (linked != null) || (linked != null && (mode != linked.countMode || showInTab == linked.hidden)), save, onBack)
 
@@ -725,6 +726,7 @@ fun EventEditScreen(
                         Chip(l, e.remindMin == m, { e = e.copy(remindMin = m) })
                     }
                 }
+                if (e.remindMin != null && blocked) Text("폰에서 이 앱의 알림이 막혀 있어요. 설정 → 알림에서 켜 주세요.", fontSize = Size.sub, color = Ink.danger)
                 if (e.remindMin != null && e.time == null) Hint("하루 종일 일정은 그날 오전 9시를 기준으로 알려요.")
                 SectionLabel("메모")
                 Input(e.memo, { e = e.copy(memo = it) }, "예: 집 챙기기, 버스 시간 확인", singleLine = false)

@@ -261,6 +261,25 @@ class FlowTest {
         assertEquals(BgType.NONE, Repo.get(ctx).data.value.ddays[0].decor.bg.type)
     }
 
+    @Test fun smallWidget() {
+        val d = sample(Background(type = BgType.IMAGE, file = photo("sw.png", 1600, 800)))
+        listOf(60 to 40, 180 to 80, 180 to 180).forEach { (w, h) ->
+            val b = Render.widgetBitmap(ctx, d, d.ddays[0], w * 3, h * 3, 3f)
+            File("build/screens").mkdirs()
+            File("build/screens/48_widget_${w}x$h.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+    }
+
+    /** 배경을 고르기 전과 후에 홈 글씨 자리가 같다 */
+    @Test fun heroStaysPut() {
+        start(sample(Background()))
+        val before = HomeMetrics.heroTop
+        shot("57_home_no_bg")
+        Repo.get(ctx).update { a -> a.copy(ddays = a.ddays.map { it.copy(decor = it.decor.copy(bg = Background(type = BgType.GRADIENT))) }) }
+        rule.waitForIdle()
+        assertEquals(before!!, HomeMetrics.heroTop!!, 0.5f)
+    }
+
     /** F7: 홈 칸을 끄면 배경이 넓게 보인다 */
     @Test fun quietHome() {
         val d = sample(Background(type = BgType.IMAGE, file = photo("q.png", 900, 1900)))

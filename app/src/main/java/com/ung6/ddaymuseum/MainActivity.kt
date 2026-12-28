@@ -1,5 +1,6 @@
 package com.ung6.ddaymuseum
 
+import androidx.compose.runtime.setValue
 import androidx.navigation.NavBackStackEntry
 import com.ung6.ddaymuseum.ui.screens.PlayScreen
 import com.ung6.ddaymuseum.ui.screens.GuideScreen
@@ -135,12 +136,20 @@ private fun AppNav(vm: AppViewModel, openCount: Int, pending: String?, consumed:
     val ctx = androidx.compose.ui.platform.LocalContext.current
     fun home() = nav.popBackStack("home", inclusive = false)
     // 백업 파일을 골라 되돌리기(다시 설치한 사람이 처음 화면에서 바로 쓴다).
-    val pickBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) scope.launch {
+    var askRestore by remember { mutableStateOf<Uri?>(null) }
+    fun doRestore(uri: Uri) {
+        android.widget.Toast.makeText(ctx, "백업을 불러오는 중이에요…", android.widget.Toast.LENGTH_SHORT).show()
+        scope.launch {
             val ok = runCatching { vm.restore(uri) }.isSuccess
             android.widget.Toast.makeText(ctx, if (ok) "백업을 불러왔어요." else "이 파일로는 되돌리지 못했어요. dday로 시작하는 zip 파일을 골라 주세요.", android.widget.Toast.LENGTH_LONG).show()
             if (ok) home()
         }
+    }
+    val pickBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) { if (com.ung6.ddaymuseum.system.AutoBackup.worthSaving(data)) askRestore = uri else doRestore(uri) }
+    }
+    askRestore?.let { uri ->
+        com.ung6.ddaymuseum.ui.ConfirmDialog("백업으로 바꿀까요?", "지금 앱에 있는 D-day·달력·박물관이 백업 내용으로 바뀌어요. 바꾼 뒤에도 설정에서 '되돌리기 취소'를 할 수 있어요.", "바꾸기", { askRestore = null }) { doRestore(uri) }
     }
     val openBackup = { pickBackup.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) }
     val galleryFiles = remember(data) { vm.repo.mediaFiles().map { it.absolutePath } }

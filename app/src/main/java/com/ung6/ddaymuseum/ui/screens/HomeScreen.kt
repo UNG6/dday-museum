@@ -151,12 +151,14 @@ fun HomeScreen(
                             }
                         }
                         // 칸마다 Box로 감싸서, 비어 있는 칸이 있어도 순서(=배치)가 밀리지 않게 한다.
-                        Box { Hero(rep, data, layout.home("hero"), today, playKey, onOpenDDay, onAdd, compact, full, onRestore) { rep?.let { onOpen("deco/${it.id}") } } }
+                        Box { Hero(rep, data, layout.home("hero"), today, playKey, onOpenDDay, onAdd, compact, full, onRestore) }
                         Box(Modifier.noteCard(0)) {
                             TabsCard(layout.home("tabs")) { r -> if (r != Tab.DECO.route) onOpen(r) else if (rep != null) onOpen("deco/${rep.id}") else onAdd() }
                         }
                         Box(Modifier.noteCard(1)) { if (data.settings.homeList) UpcomingList(data, rep, layout.home("list"), today, onOpenDDay, compact) }
                         Box(Modifier.noteCard(2)) { if (data.settings.homeCalendar) MiniCalendar(data, layout.home("cal"), today, compact) { onOpen("cal") } }
+                        // 아직 안 꾸몄으면 다음에 할 일을 알려 준다. 빈자리에만 놓여서 다른 칸 자리를 바꾸지 않는다.
+                        Box { if (rep != null && rep.decor.bg.type == BgType.NONE) Pill("내 사진을 배경으로", { onOpen("deco/${rep.id}") }) }
                     }
                 }
             }
@@ -186,7 +188,8 @@ private fun PercentLayout(specs: List<Spec>, screenH: Int, front: Int = -1, cont
         val w = constraints.maxWidth
         val gap = 10.dp.roundToPx()
         val bottomPad = 12.dp.roundToPx()
-        val ps = measurables.mapIndexed { i, m ->
+        val extra = measurables.getOrNull(specs.size)?.measure(Constraints(maxWidth = w))
+        val ps = measurables.take(specs.size).mapIndexed { i, m ->
             val s = specs[i]
             val cw = (w * s.w / 100f).toInt()
             if (!s.show) null else m.measure(Constraints(minWidth = cw, maxWidth = cw))
@@ -214,13 +217,19 @@ private fun PercentLayout(specs: List<Spec>, screenH: Int, front: Int = -1, cont
         }
         val height = maxOf(screenH, prevBottom + bottomPad)
         layout(w, height) {
+            // 덧붙인 버튼: 탭(2번)과 그다음 칸 사이에 자리가 있을 때만
+            if (extra != null && extra.height > 0 && 2 in idx) {
+                val from = top[2] + ps[2]!!.height
+                val to = idx.firstOrNull { it > 2 }?.let { top[it] } ?: screenH
+                if (to - from >= extra.height + gap) extra.place((w - extra.width) / 2, from + minOf((to - from - extra.height) / 2, gap * 2))
+            }
             idx.forEach { i -> ps[i]!!.place((w * specs[i].x / 100f).toInt(), top[i], if (i == front) 1f else 0f) }
         }
     }
 }
 
 @Composable
-private fun Hero(rep: DDay?, data: AppData, spec: Spec, today: LocalDate, playKey: Any, onOpenDDay: (String) -> Unit, onAdd: () -> Unit, compact: Boolean, full: IntSize, onRestore: () -> Unit, onDecorate: () -> Unit) {
+private fun Hero(rep: DDay?, data: AppData, spec: Spec, today: LocalDate, playKey: Any, onOpenDDay: (String) -> Unit, onAdd: () -> Unit, compact: Boolean, full: IntSize, onRestore: () -> Unit) {
     val pad = if (compact) 10.dp else 18.dp
     if (rep == null) {
         Panel(pa = spec.pa, radius = spec.r.dp, padding = pad, modifier = Modifier.fillMaxWidth()) {
@@ -266,11 +275,6 @@ private fun Hero(rep: DDay?, data: AppData, spec: Spec, today: LocalDate, playKe
     if (moved) Box(Modifier.fillMaxWidth().padding(pad)) { body() }
     else Panel(pa = spec.pa, radius = spec.r.dp, padding = pad, modifier = Modifier.fillMaxWidth()) {
         body()
-        // 아직 안 꾸몄으면 다음에 할 일을 알려 준다. 배경을 고르면 사라진다.
-        if (rep.decor.bg.type == BgType.NONE) {
-            VGap(8.dp)
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Pill("내 사진을 배경으로", onDecorate) }
-        }
     }
 }
 
