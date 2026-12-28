@@ -110,6 +110,7 @@ class Repo private constructor(private val context: Context) {
 
     /** 안 쓰는 글씨체 파일을 지운다. (사진·영상은 갤러리에 남겨 두고, 갤러리에서 지운다.) */
     private fun cleanUnusedFonts(d: AppData) {
+        if (beforeRestore.exists()) return // 되돌리기를 취소하면 옛 글씨체가 다시 필요하다
         val used = d.customFonts.map { it.file }.toSet()
         File(context.filesDir, "fonts").listFiles()?.forEach { f ->
             // 방금 고른 파일(아직 저장 전)은 지우지 않게 10분 여유를 둔다.
@@ -202,7 +203,8 @@ class Repo private constructor(private val context: Context) {
         val fixed = Regex("\"[^\"]*?/files/(media|fonts)/").replace(raw) { m -> "\"$root/${m.groupValues[1]}/" }
         val restored = json.decodeFromString(AppData.serializer(), fixed)
         beforeRestore.writeText(json.encodeToString(AppData.serializer(), data.value))
-        update { restored }
+        // 위젯 연결은 이 폰의 것을 그대로 두고, 사용법은 다시 띄우지 않는다.
+        update { now -> restored.copy(widgets = now.widgets, settings = restored.settings.copy(guideSeen = true)) }
     }
 
     fun canUndoRestore() = beforeRestore.exists()

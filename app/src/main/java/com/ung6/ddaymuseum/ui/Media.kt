@@ -66,6 +66,8 @@ class YtControl {
     var error by mutableStateOf<String?>(null)
     private fun js(s: String) { web?.evaluateJavascript(s, null) }
     fun replay() = js("replay()")
+    /** 구간을 처음부터 끝까지 한 번만 보여 준다. */
+    fun preview() = js("preview()")
     fun pause() = js("if(player&&player.pauseVideo)player.pauseVideo()")
     fun setMuted(m: Boolean) = js("setMute(${m})")
     fun seek(sec: Float) = js("seek($sec)")
@@ -86,7 +88,7 @@ fun YouTubePlayer(videoId: String, start: Float, end: Float, muted: Boolean, con
         <style>html,body{margin:0;background:#000;height:100%;overflow:hidden}#p{position:absolute;top:0;left:0;width:100%;height:100%}</style></head>
         <body><div id="p"></div>
         <script>
-        var S=$start,E=$end,LOOP=$loop,player=null;
+        var S=$start,E=$end,LOOP=$loop,PREV=false,player=null;
         var tag=document.createElement('script');tag.src='https://www.youtube.com/iframe_api';document.head.appendChild(tag);
         function onYouTubeIframeAPIReady(){
           player=new YT.Player('p',{videoId:'$videoId',
@@ -97,8 +99,9 @@ fun YouTubePlayer(videoId: String, start: Float, end: Float, muted: Boolean, con
               onError:function(e){Android.err(''+e.data);}
             }});
         }
-        function tick(){try{var t=player.getCurrentTime(),d=player.getDuration();if(LOOP&&E>S&&t>=E){player.seekTo(S,true);}Android.time(t,d);}catch(x){}setTimeout(tick,250);}
+        function tick(){try{var t=player.getCurrentTime(),d=player.getDuration();if(E>S&&t>=E){if(PREV){PREV=false;player.pauseVideo();}else if(LOOP){player.seekTo(S,true);}}Android.time(t,d);}catch(x){}setTimeout(tick,250);}
         function replay(){if(player){player.seekTo(S,true);player.playVideo();}}
+        function preview(){if(player){PREV=true;player.seekTo(S,true);player.playVideo();}}
         function setMute(m){if(!player)return;if(m)player.mute();else player.unMute();}
         function seek(t){if(player)player.seekTo(t,true);}
         function setRange(s,e){S=s;E=e;}

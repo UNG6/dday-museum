@@ -1,5 +1,10 @@
 package com.ung6.ddaymuseum.ui.screens
 
+import com.ung6.ddaymuseum.ui.rememberPanelFloor
+import com.ung6.ddaymuseum.ui.Panel
+import com.ung6.ddaymuseum.ui.LocalPanelFloor
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.runtime.CompositionLocalProvider
 import com.ung6.ddaymuseum.ui.rememberToday
 import com.ung6.ddaymuseum.ui.rememberMediaSize
 import com.ung6.ddaymuseum.ui.HomeMetrics
@@ -213,24 +218,45 @@ fun DecorateScreen(
             }
         }
 
-        // 꾸밀 글씨: 홈에서 실제로 보이는 자리에 똑같이 놓는다.
-        val top = with(density) { ((HomeMetrics.heroTop ?: (h * tgt.y / 100f)).toDp() - 13.dp).coerceAtLeast(0.dp) }
+        // 꾸밀 글씨: 홈에서 실제로 보이는 자리에, 홈과 똑같은 칸을 깔고 보여 준다. 옮기면 칸이 사라지는 것도 홈과 같다.
+        val shown = decor.text.onHome(decor.bg.type)
+        val moved = decor.text.moved()
+        val hero = layout.home("hero")
+        val pad = 18.dp
+        val top = with(density) { ((HomeMetrics.heroTop ?: (h * tgt.y / 100f)).toDp() - pad).coerceAtLeast(0.dp) }
+        val label: @Composable () -> Unit = {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                DecoratedDDayText(
+                    caption = v.caption,
+                    label = v.label,
+                    dateText = v.dateText,
+                    text = shown,
+                    motion = decor.motion,
+                    family = family,
+                    playKey = replay,
+                    modifier = Modifier
+                        .graphicsLayer {
+                            translationX = decor.text.offsetX * w
+                            translationY = decor.text.offsetY * h
+                        }
+                        .drawBehind {
+                            if (tab == DecoTab.TEXT) {
+                                val m = 10.dp.toPx()
+                                drawRoundRect(
+                                    Color.White.copy(alpha = 0.7f), androidx.compose.ui.geometry.Offset(-m, -m / 2), androidx.compose.ui.geometry.Size(size.width + 2 * m, size.height + m),
+                                    androidx.compose.ui.geometry.CornerRadius(12.dp.toPx()), style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()),
+                                )
+                            }
+                        },
+                )
+            }
+        }
+        val floor = rememberPanelFloor(decor.bg)
         Box(Modifier.fillMaxWidth().padding(top = top), contentAlignment = Alignment.TopCenter) {
-            DecoratedDDayText(
-                caption = v.caption,
-                label = v.label,
-                dateText = v.dateText,
-                text = decor.text,
-                motion = decor.motion,
-                family = family,
-                playKey = replay,
-                modifier = Modifier
-                    .graphicsLayer {
-                        translationX = decor.text.offsetX * w
-                        translationY = decor.text.offsetY * h
-                    }
-                    .then(if (tab == DecoTab.TEXT) Modifier.border(1.dp, Color.White.copy(alpha = 0.6f), RoundedCornerShape(12.dp)).padding(13.dp) else Modifier.padding(13.dp)),
-            )
+            if (moved) Box(Modifier.fillMaxWidth(hero.w / 100f).padding(pad)) { label() }
+            else CompositionLocalProvider(LocalPanelFloor provides floor) {
+                Panel(pa = hero.pa, radius = hero.r.dp, padding = pad, modifier = Modifier.fillMaxWidth(hero.w / 100f)) { label() }
+            }
         }
 
         // 위 막대: 취소 · 꾸미기 · 저장
@@ -242,7 +268,9 @@ fun DecorateScreen(
                 .heightIn(min = 56.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.35f))) { Pill("취소", leave) }
+            Box(Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(50)).clickable(role = Role.Button, onClick = leave), contentAlignment = Alignment.Center) {
+                Text("취소", fontSize = Size.body, fontWeight = FontWeight.SemiBold, color = Color.White, modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 18.dp, vertical = 9.dp))
+            }
             Box(Modifier.weight(1f).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
                 Text(d.name, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, fontSize = Size.body, color = Color.White, textAlign = TextAlign.Center, modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 14.dp, vertical = 6.dp))
             }

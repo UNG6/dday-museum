@@ -143,7 +143,7 @@ fun NewsScreen(
                         ) {
                             ChannelDot(c)
                             Text(c.name, fontSize = Size.badge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp))
-                            Box(Modifier.fillMaxWidth().heightIn(min = 40.dp).clickable { onEditChannel(c.id) }, contentAlignment = Alignment.Center) { Text("설정", fontSize = Size.sub, color = Ink.sub) }
+                            Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { onEditChannel(c.id) }, contentAlignment = Alignment.Center) { Text("설정", fontSize = Size.sub, color = Ink.sub) }
                         }
                     }
                     Column(
@@ -172,7 +172,7 @@ private fun NewsRow(n: NewsItem, onOpen: () -> Unit, onClip: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp).clickable(onClick = onOpen), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.width(110.dp).aspectRatio(16f / 10f).clip(RoundedCornerShape(8.dp))) {
             Thumb(Net.thumbUrl(n.videoId), n.title, Modifier.fillMaxSize())
-            Text(if (n.shorts) "YT 쇼츠" else "YT", fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.padding(4.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFFE53935)).padding(horizontal = 4.dp))
+            Text(if (n.shorts) "YT 쇼츠" else "YT", fontSize = 12.sp, lineHeight = 15.sp, color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.padding(4.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFFE53935)).padding(horizontal = 4.dp))
         }
         Column(Modifier.weight(1f).padding(start = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -374,9 +374,9 @@ fun GalleryScreen(
                             .clickable { if (selecting) { if (sel) picked.remove(p) else picked.add(p) } else detail = f },
                     ) {
                         Thumb(p, f.name, Modifier.fillMaxSize())
-                        if (!used[p].isNullOrEmpty()) Text("사용 중", fontSize = 11.sp, color = Color(0xFF111111), modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xE6FFFFFF)).padding(horizontal = 4.dp))
-                        Text(sizeText(f.length()), fontSize = 11.sp, color = Color.White, modifier = Modifier.align(Alignment.BottomStart).padding(4.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xB3000000)).padding(horizontal = 4.dp))
-                        if (gtype(f) != GFilter.PHOTO) Text(gtype(f).label, fontSize = 11.sp, color = Color(0xFF111111), modifier = Modifier.align(Alignment.TopStart).padding(4.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFFFFE36E)).padding(horizontal = 4.dp))
+                        if (!used[p].isNullOrEmpty()) Text("사용 중", fontSize = 12.sp, lineHeight = 15.sp, color = Color(0xFF111111), modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xE6FFFFFF)).padding(horizontal = 4.dp))
+                        Text(sizeText(f.length()), fontSize = 12.sp, lineHeight = 15.sp, color = Color.White, modifier = Modifier.align(Alignment.BottomStart).padding(4.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xB3000000)).padding(horizontal = 4.dp))
+                        if (gtype(f) != GFilter.PHOTO) Text(gtype(f).label, fontSize = 12.sp, lineHeight = 15.sp, color = Color(0xFF111111), modifier = Modifier.align(Alignment.TopStart).padding(4.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFFFFE36E)).padding(horizontal = 4.dp))
                         if (selecting) Box(Modifier.align(Alignment.BottomEnd).padding(4.dp).size(22.dp).clip(CircleShape).background(if (sel) Ink.accent else Color(0x99000000)), contentAlignment = Alignment.Center) {
                             if (sel) LineIcon(Icon.CHECK, Color.White, 16.dp)
                         }

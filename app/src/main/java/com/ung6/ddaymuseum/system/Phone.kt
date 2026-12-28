@@ -23,6 +23,16 @@ object Phone {
         m.requestPinAppWidget(ComponentName(ctx, DDayWidget::class.java), null, back)
     }.getOrDefault(false)
 
+    /** 폰 설정의 이 앱 알림 화면을 연다(한 번 거절하면 앱 안에서는 다시 물을 수 없어서). */
+    fun openNotifySettings(ctx: Context) {
+        val i = Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (!notifyBlocked(ctx)) return
+        runCatching { ctx.startActivity(i) }
+    }
+
+    fun notifyBlocked(ctx: Context) = !androidx.core.app.NotificationManagerCompat.from(ctx).areNotificationsEnabled()
+
     /** 폰의 라이브 배경화면 미리보기·설정 화면을 연다. */
     fun openWallpaper(ctx: Context): Boolean {
         val i = Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER)

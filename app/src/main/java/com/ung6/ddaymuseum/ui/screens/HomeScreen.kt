@@ -92,6 +92,7 @@ fun HomeScreen(
     onOpen: (String) -> Unit,
     onOpenDDay: (String) -> Unit,
     onAdd: () -> Unit,
+    onRestore: () -> Unit = {},
 ) {
     val today = rememberToday()
     val rep = data.ddays.find { it.id == data.representativeId && !it.hidden }
@@ -142,10 +143,14 @@ fun HomeScreen(
                     ) {
                         // 위 막대: 시계 없이 톱니바퀴 설정 버튼만
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            IconButton(Icon.GEAR, "설정", { onOpen("settings") }, tint = Ink.onPanel(layout.home("top").tc))
+                            // 밝은 사진 위에서는 톱니바퀴 뒤에 어두운 동그라미를 깐다.
+                            val bright = floor > 0f
+                            Box(if (bright) Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.4f)) else Modifier) {
+                                IconButton(Icon.GEAR, "설정", { onOpen("settings") }, tint = if (bright) Color.White else Ink.onPanel(layout.home("top").tc))
+                            }
                         }
                         // 칸마다 Box로 감싸서, 비어 있는 칸이 있어도 순서(=배치)가 밀리지 않게 한다.
-                        Box { Hero(rep, data, layout.home("hero"), today, playKey, onOpenDDay, onAdd, compact, full) { rep?.let { onOpen("deco/${it.id}") } } }
+                        Box { Hero(rep, data, layout.home("hero"), today, playKey, onOpenDDay, onAdd, compact, full, onRestore) { rep?.let { onOpen("deco/${it.id}") } } }
                         Box(Modifier.noteCard(0)) {
                             TabsCard(layout.home("tabs")) { r -> if (r != Tab.DECO.route) onOpen(r) else if (rep != null) onOpen("deco/${rep.id}") else onAdd() }
                         }
@@ -159,7 +164,11 @@ fun HomeScreen(
 }
 
 /** 글씨를 기본 자리에서 옮겼는지. 옮겼으면 칸을 벗어나 화면 어디든 놓일 수 있다. */
-private fun TextDecor.moved() = offsetX != 0f || offsetY != 0f || rotation != 0f
+internal fun TextDecor.moved() = offsetX != 0f || offsetY != 0f || rotation != 0f
+
+/** '밝은 종이'에서 종이 바탕 위에 놓인 흰 글씨만 진한 색으로 바꾼다. 사진 위로 옮긴 글씨는 고른 색 그대로. */
+internal fun TextDecor.onHome(bg: BgType) =
+    if (!Ink.dark && color.equals("#FFFFFF", true) && (!moved() || bg == BgType.NONE)) copy(color = "#2A2420", shadow = false) else this
 
 /** 칸이 놓인 자리를 적어 둔다(꾸미기에서 겹치는 곳을 보여 주려고). */
 private fun Modifier.noteCard(i: Int) = onGloballyPositioned { HomeMetrics.cards = HomeMetrics.cards + (i to it.boundsInRoot()) }
@@ -210,7 +219,7 @@ private fun PercentLayout(specs: List<Spec>, screenH: Int, front: Int = -1, cont
 }
 
 @Composable
-private fun Hero(rep: DDay?, data: AppData, spec: Spec, today: LocalDate, playKey: Any, onOpenDDay: (String) -> Unit, onAdd: () -> Unit, compact: Boolean, full: IntSize, onDecorate: () -> Unit) {
+private fun Hero(rep: DDay?, data: AppData, spec: Spec, today: LocalDate, playKey: Any, onOpenDDay: (String) -> Unit, onAdd: () -> Unit, compact: Boolean, full: IntSize, onRestore: () -> Unit, onDecorate: () -> Unit) {
     val pad = if (compact) 10.dp else 18.dp
     if (rep == null) {
         Panel(pa = spec.pa, radius = spec.r.dp, padding = pad, modifier = Modifier.fillMaxWidth()) {
@@ -219,14 +228,14 @@ private fun Hero(rep: DDay?, data: AppData, spec: Spec, today: LocalDate, playKe
             Text("이름과 날짜만 정하면 돼요", fontSize = Size.sub, color = Ink.sub, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
             VGap(8.dp)
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Pill("첫 D-day 만들기", onAdd, primary = true) }
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Pill("전에 쓰던 백업 불러오기", onRestore) }
         }
         return
     }
     val moved = rep.decor.text.moved()
     val body: @Composable () -> Unit = {
         val v = DDayCalc.view(rep, today)
-        // C(밝은 종이)에서는 기본 흰 글씨가 안 보이므로 진한 글씨로 바꾼다.
-        val t = rep.decor.text.let { if (!Ink.dark && it.color.equals("#FFFFFF", true)) it.copy(color = "#2A2420", shadow = false) else it }
+        val t = rep.decor.text.onHome(rep.decor.bg.type)
         val family = Fonts.family(t.font.ifEmpty { data.settings.appFont }, data.customFonts)
         Box(
             Modifier

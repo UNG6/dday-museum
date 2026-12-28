@@ -49,6 +49,8 @@ data class Settings(
     val homeCalendar: Boolean = true,
     /** 라이브 배경화면의 글자 높이(화면 비율). 0 = 기본 자리. */
     val wallpaperTextY: Float = 0f,
+    /** 위젯 글자 자리: auto | top | mid | bottom. auto는 사진 배경이면 아래. */
+    val widgetText: String = "auto",
     /** 처음 사용법을 봤는지. */
     val guideSeen: Boolean = false,
 )

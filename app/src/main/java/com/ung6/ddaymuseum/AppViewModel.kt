@@ -66,7 +66,9 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
         val exists = a.ddays.any { it.id == d.id }
         val list = if (exists) a.ddays.map { if (it.id == d.id) d else it }
         else a.ddays + d.copy(createdAt = System.currentTimeMillis())
-        a.copy(ddays = list, representativeId = a.representativeId ?: d.id)
+        // 달력 일정에서 만든 D-day면 일정도 같이 고친다.
+        val events = if (d.eventId == null) a.events else a.events.map { if (it.id == d.eventId) it.copy(name = d.name, date = d.date, repeat = d.repeat) else it }
+        a.copy(ddays = list, events = events, representativeId = a.representativeId ?: d.id)
     }
 
     fun delete(id: String) = repo.update { a ->

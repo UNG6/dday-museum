@@ -146,9 +146,30 @@ fun DDayEditScreen(
                 start?.let { SettingRow("시작일", DDayCalc.dateText(LocalDate.parse(it)), { pick = "start" }) }
             }
             VGap(12.dp)
+
+            // 알림
+            Panel(pa = 0.28f, modifier = Modifier.fillMaxWidth()) {
+                SettingRow("알림", null) { Toggle(alert.on) { alert = alert.copy(on = it) } }
+                if (alert.on) {
+                    SectionLabel("언제 알릴까요? (여러 개 고를 수 있어요)")
+                    ChipRow {
+                        listOf(0 to "당일", 1 to "1일 전", 3 to "3일 전", 7 to "7일 전", 30 to "30일 전").forEach { (n, l) ->
+                            val on = n in alert.daysBefore
+                            Chip(l, on, {
+                                val next = if (on) alert.daysBefore - n else alert.daysBefore + n
+                                alert = alert.copy(daysBefore = next.ifEmpty { listOf(0) }.sorted())
+                            })
+                        }
+                    }
+                    SettingRow("시간", alert.time, { pick = "time" })
+                    SettingRow("알람처럼 크게 울리기", null) { Toggle(alert.loud) { alert = alert.copy(loud = it) } }
+                    Hint("알림이 ${alert.daysBefore.size}번 와요. " + if (alert.loud) "무음이어도 알람 소리로 울려요." else "")
+                }
+            }
+            VGap(12.dp)
             if (!more) {
                 Panel(pa = 0.28f, modifier = Modifier.fillMaxWidth()) {
-                    SettingRow("더 정하기", "반복 · 세는 방식 · 문구 · 알림", { more = true })
+                    SettingRow("더 정하기", "반복 · 세는 방식 · 문구", { more = true })
                 }
                 Hint("지금 안 정해도 돼요. 나중에 언제든 고칠 수 있어요.")
                 VGap(32.dp)
@@ -228,25 +249,6 @@ fun DDayEditScreen(
             }
             VGap(12.dp)
 
-            // 알림
-            Panel(pa = 0.28f, modifier = Modifier.fillMaxWidth()) {
-                SettingRow("알림", null) { Toggle(alert.on) { alert = alert.copy(on = it) } }
-                if (alert.on) {
-                    SectionLabel("언제 알릴까요? (여러 개 고를 수 있어요)")
-                    ChipRow {
-                        listOf(0 to "당일", 1 to "1일 전", 3 to "3일 전", 7 to "7일 전", 30 to "30일 전").forEach { (n, l) ->
-                            val on = n in alert.daysBefore
-                            Chip(l, on, {
-                                val next = if (on) alert.daysBefore - n else alert.daysBefore + n
-                                alert = alert.copy(daysBefore = next.ifEmpty { listOf(0) }.sorted())
-                            })
-                        }
-                    }
-                    SettingRow("시간", alert.time, { pick = "time" })
-                    SettingRow("알람처럼 크게 울리기", null) { Toggle(alert.loud) { alert = alert.copy(loud = it) } }
-                    Hint(if (alert.loud) "무음이어도 알람 소리로 울려요." else "보통 알림으로 와요.")
-                }
-            }
             VGap(32.dp)
         }
     }
@@ -254,7 +256,8 @@ fun DDayEditScreen(
     when (val which = pick) {
         "date", "start" -> {
             val cur = LocalDate.parse(if (which == "date") date else start ?: today.toString())
-            val state = rememberDatePickerState(initialSelectedDateMillis = cur.atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli())
+            // 아직 안 고른 날짜는 비워 둔다. 달만 넘기고 확인을 눌러 오늘로 저장되는 일을 막는다.
+            val state = rememberDatePickerState(initialSelectedDateMillis = if (which == "date" && !dateSet) null else cur.atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli())
             DatePickerDialog(
                 onDismissRequest = { pick = null },
                 confirmButton = {
@@ -264,7 +267,7 @@ fun DDayEditScreen(
                             if (which == "date") { date = picked; dateSet = true; need = null } else start = picked
                         }
                         pick = null
-                    }) { Text("확인", fontSize = Size.body) }
+                    }, enabled = state.selectedDateMillis != null) { Text("확인", fontSize = Size.body) }
                 },
                 dismissButton = { TextButton({ pick = null }) { Text("취소", fontSize = Size.body) } },
             ) { DatePicker(state) }

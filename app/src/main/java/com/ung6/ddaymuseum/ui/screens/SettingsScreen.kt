@@ -129,7 +129,10 @@ fun SettingsScreen(
             SectionLabel("알림")
             SettingRow("알림 받기", null) { com.ung6.ddaymuseum.ui.Toggle(s.notify) { on -> onSettings { it.copy(notify = on) }; if (on) askNotify() } }
             com.ung6.ddaymuseum.ui.Hint("D-day마다 '편집 → 알림'에서 언제 알릴지 정해요. 일정은 일정 화면에서.")
-            if (!com.ung6.ddaymuseum.system.Alarms.canNotify(ctx)) Pill("알림 허용하기", askNotify, primary = true)
+            if (com.ung6.ddaymuseum.ui.rememberNotifyBlocked()) {
+                Text("폰에서 이 앱의 알림이 막혀 있어요.", fontSize = Size.sub, color = Ink.danger)
+                Pill("폰 설정에서 켜기", { com.ung6.ddaymuseum.system.Phone.openNotifySettings(ctx) }, primary = true)
+            }
             SettingRow("새 영상 확인 간격", "${s.newsEveryHours}시간마다", {
                 val next = listOf(1, 3, 6, 12, 24).let { l -> l[(l.indexOf(s.newsEveryHours) + 1) % l.size] }
                 onSettings { it.copy(newsEveryHours = next) }
@@ -139,6 +142,13 @@ fun SettingsScreen(
             SectionLabel("홈 화면 밖에서 보기")
             Pill("위젯 놓기", { if (!com.ung6.ddaymuseum.system.Phone.pinWidget(ctx, "")) pinHelp = true })
             com.ung6.ddaymuseum.ui.Hint(if (pinHelp) "폰 홈 화면의 빈 곳을 길게 누름 → 위젯 → 'D-day 박물관'을 골라 주세요." else "놓은 뒤 길게 누르면 크기를 바꾸고, 다른 D-day로 바꿀 수 있어요.")
+            Text("위젯 글자 자리", fontSize = Size.body)
+            com.ung6.ddaymuseum.ui.ChipRow {
+                listOf("auto" to "알아서", "top" to "위", "mid" to "가운데", "bottom" to "아래").forEach { (k, l) ->
+                    com.ung6.ddaymuseum.ui.Chip(l, s.widgetText == k, { onSettings { it.copy(widgetText = k) } })
+                }
+            }
+            com.ung6.ddaymuseum.ui.Hint("'알아서'는 사진·영상 배경이면 아래에, 아니면 가운데에 놓아요.")
             val wpD = com.ung6.ddaymuseum.system.Render.pick(data, s.wallpaperDDay)
             SettingRow("배경화면에 띄울 D-day", if (s.wallpaperDDay.isEmpty()) "앱 홈과 같게" else wpD?.name ?: "-", { wpOpen = !wpOpen })
             if (wpOpen) {

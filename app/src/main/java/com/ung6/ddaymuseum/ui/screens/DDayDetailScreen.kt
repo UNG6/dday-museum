@@ -1,5 +1,6 @@
 package com.ung6.ddaymuseum.ui.screens
 
+import com.ung6.ddaymuseum.ui.rememberNotifyBlocked
 import com.ung6.ddaymuseum.ui.HGap
 import com.ung6.ddaymuseum.ui.rememberToday
 import com.ung6.ddaymuseum.ui.rememberPanelFloor
@@ -83,10 +84,12 @@ fun DDayDetailScreen(
     onHidden: (Boolean) -> Unit,
     onDelete: () -> Unit,
     onWallpaper: () -> Unit = {},
+    onNotify: () -> Unit = {},
 ) {
     val v = DDayCalc.view(d, rememberToday())
     val ctx = LocalContext.current
     val floor = rememberPanelFloor(d.decor.bg)
+    val blocked = rememberNotifyBlocked()
     var pinHelp by remember { mutableStateOf(false) }
     val isRep = d.id == data.representativeId
     var confirm by remember { mutableStateOf(false) }
@@ -125,12 +128,17 @@ fun DDayDetailScreen(
             SettingRow("세는 방식", countModeLabel(d.countMode) + if (d.repeat != Repeat.NONE) " · ${repeatLabel(d.repeat)}" else "", onEdit)
             SettingRow("크게 보이는 글자", phraseSummary(d), onEdit)
             SettingRow("알림", alertSummary(d), onEdit)
+            // 알림을 켰는데 올 수 없는 상태면 여기서 바로 알려 준다.
+            if (d.alert.on && (blocked || !data.settings.notify)) {
+                Text(if (blocked) "폰에서 이 앱의 알림이 막혀 있어서 알림이 안 와요." else "설정에서 알림을 모두 꺼 두어서 알림이 안 와요.", fontSize = Size.sub, color = Ink.danger)
+                Pill("알림 켜기", onNotify, primary = true)
+            }
         }
         VGap(12.dp)
         Panel(pa = info.pa, radius = info.r.dp, padding = 12.dp, modifier = Modifier.fillMaxWidth()) {
             SectionLabel("어디에 띄울까요?")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (isRep) Pill("앱 홈에 떠 있어요 ✓", {}) else if (!d.hidden) Pill("앱 홈에 크게", onRepresentative, primary = true)
+                if (isRep && !d.hidden) Pill("앱 홈에 떠 있어요 ✓", {}) else if (!d.hidden) Pill("앱 홈에 크게", onRepresentative, primary = true)
                 Pill("폰 위젯", { if (!Phone.pinWidget(ctx, d.id)) pinHelp = true })
                 Pill("폰 배경화면", onWallpaper)
             }
@@ -166,6 +174,6 @@ private fun alertSummary(d: DDay): String {
     val a = d.alert
     if (!a.on) return "끔"
     val days = a.daysBefore.joinToString(", ") { if (it == 0) "당일" else "${it}일 전" }
-    return "$days ${a.time}" + if (a.loud) " · 알람" else ""
+    return (if (a.daysBefore.size > 1) "${a.daysBefore.size}번 · " else "") + "$days ${a.time}" + if (a.loud) " · 알람" else ""
 }
 

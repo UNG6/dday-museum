@@ -16,6 +16,9 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasClickAction
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.ung6.ddaymuseum.MainActivity
@@ -113,6 +116,9 @@ class FlowTest {
         rule.onNode(hasSetTextAction()).performTextInput("여름 휴가")
         rule.onNodeWithText("저장").performClick()
         rule.waitForIdle()
+        // 날짜를 안 누르면 확인이 안 된다
+        rule.onNodeWithText("확인").assertIsNotEnabled()
+        rule.onAllNodes(hasText(" 15, ", substring = true) and hasClickAction())[0].performClick()
         rule.onNodeWithText("확인").performClick()
         rule.waitForIdle()
         shot("36_new_filled")
@@ -120,7 +126,7 @@ class FlowTest {
         rule.waitForIdle()
         shot("37_detail_new")
         assertEquals("여름 휴가", Repo.get(ctx).data.value.ddays.single().name)
-        assertEquals(LocalDate.now().toString(), Repo.get(ctx).data.value.ddays.single().date)
+        assertEquals(LocalDate.now().withDayOfMonth(15).toString(), Repo.get(ctx).data.value.ddays.single().date)
         assertTrue(Repo.get(ctx).data.value.settings.guideSeen)
         rule.onNodeWithContentDescription("뒤로").performClick()
         rule.waitForIdle()
@@ -129,6 +135,53 @@ class FlowTest {
         rule.onNodeWithText("내 사진을 배경으로").performClick()
         rule.waitForIdle()
         rule.onNodeWithText("사진·GIF").assertIsDisplayed()
+    }
+
+    /** 지우면 목록으로 한 번만 돌아간다 */
+    @Test fun deleteGoesBackOnce() {
+        start(sample(Background()))
+        rule.onNodeWithText("D-23").performClick()
+        rule.onNodeWithText("지우기").performScrollTo().performClick()
+        rule.onAllNodesWithText("지우기").let { it[it.fetchSemanticsNodes().lastIndex] }.performClick()
+        rule.waitForIdle()
+        assertEquals(2, Repo.get(ctx).data.value.ddays.size)
+        rule.onNodeWithText("꾸미기").assertIsDisplayed()
+    }
+
+    @Test fun removeLastClipGoesBackOnce() {
+        start(sample(Background()).copy(museum = listOf(com.ung6.ddaymuseum.data.MuseumItem("x", com.ung6.ddaymuseum.data.MuseumKind.X, "하나뿐", url = "https://x.com/a/status/1"))))
+        rule.onNodeWithText("박물관").performClick()
+        rule.onNodeWithText("하나뿐").performClick()
+        rule.onNodeWithText("빼기").performScrollTo().performClick()
+        rule.onAllNodesWithText("빼기").let { it[it.fetchSemanticsNodes().lastIndex] }.performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("아직 전시물이 없어요").assertIsDisplayed()
+    }
+
+    /** 사용법을 뒤로가기로 닫아도 다시 안 나온다 */
+    @Test fun guideClosesWithBack() {
+        start(AppData())
+        scenario!!.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+        assertTrue(Repo.get(ctx).data.value.settings.guideSeen)
+        rule.onNodeWithText("전에 쓰던 백업 불러오기").assertIsDisplayed()
+        shot("39_home_empty")
+    }
+
+    /** 옮긴 흰 글씨는 밝은 종이에서도 사진 위에서는 흰색 */
+    @Test fun paperMoved() {
+        val d = sample(Background(type = BgType.IMAGE, file = photo("pm.png", 900, 1900)), TextDecor(offsetY = 0.2f))
+        start(d.copy(settings = d.settings.copy(uiStyle = "C"))); shot("69_paper_moved", true)
+    }
+
+    @Test fun blockedAlert() {
+        org.robolectric.Shadows.shadowOf(ctx.getSystemService(android.app.NotificationManager::class.java)).setNotificationsEnabled(false)
+        val d = sample(Background())
+        start(d.copy(ddays = d.ddays.map { it.copy(alert = com.ung6.ddaymuseum.data.Alert(on = true, daysBefore = listOf(0, 1))) }))
+        rule.onNodeWithText("D-23").performClick()
+        rule.waitForIdle()
+        shot("56_alert_blocked")
+        rule.onNodeWithText("알림 켜기").assertExists()
     }
 
     /** C3: 쓰다가 뒤로 가면 묻는다 */

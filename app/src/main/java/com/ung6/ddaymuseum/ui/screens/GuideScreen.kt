@@ -1,5 +1,6 @@
 package com.ung6.ddaymuseum.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.ui.draw.rotate
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -47,7 +48,7 @@ private class Page(val title: String, val lines: List<String>, val art: @Composa
 
 /** 사용법. 처음 켰을 때 한 번 나오고, 설정에서 다시 볼 수 있다. */
 @Composable
-fun GuideScreen(hasDDay: Boolean, onClose: () -> Unit, onAdd: () -> Unit, startPage: Int = 0) {
+fun GuideScreen(hasDDay: Boolean, onClose: () -> Unit, onAdd: () -> Unit, startPage: Int = 0, onRestore: () -> Unit = {}) {
     val pages = listOf(
         Page("날짜만 정하면 끝", listOf("이름과 날짜를 정하면 D-day가 만들어져요.", "반복, 100일째 세기, 알림은 '더 정하기'에 있어요.")) { ArtAdd() },
         Page("내 사진 위에 띄워요", listOf("홈에서 '꾸미기'를 누르고 사진·GIF·영상을 골라요.", "사진도 글자도 끌어서 옮기고, 두 손가락으로 키워요.")) { ArtDecorate() },
@@ -57,6 +58,7 @@ fun GuideScreen(hasDDay: Boolean, onClose: () -> Unit, onAdd: () -> Unit, startP
     )
     val state = rememberPagerState(startPage) { pages.size }
     val scope = rememberCoroutineScope()
+    BackHandler { if (state.currentPage == 0) onClose() else scope.launch { state.animateScrollToPage(state.currentPage - 1) } }
     val last = state.currentPage == pages.lastIndex
     Column(Modifier.fillMaxSize().background(Ink.bg).windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 24.dp)) {
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
@@ -78,6 +80,7 @@ fun GuideScreen(hasDDay: Boolean, onClose: () -> Unit, onAdd: () -> Unit, startP
         }
         val label = if (!last) "다음" else if (hasDDay) "시작하기" else "첫 D-day 만들기"
         Pill(label, { if (!last) scope.launch { state.animateScrollToPage(state.currentPage + 1) } else if (hasDDay) onClose() else onAdd() }, primary = true, modifier = Modifier.fillMaxWidth(), wide = true)
+        if (last && !hasDDay) Pill("전에 쓰던 백업 불러오기", onRestore, modifier = Modifier.fillMaxWidth(), wide = true)
         VGap(16.dp)
     }
 }

@@ -117,7 +117,7 @@ fun Chip(text: String, selected: Boolean, onClick: () -> Unit, outlined: Boolean
                     when {
                         selected -> Ink.chipOn
                         outlined -> Color.Transparent
-                        else -> Ink.chip
+                        else -> chipGround()
                     },
                 )
                 .then(if (outlined && !selected) Modifier.borderPill() else Modifier)
@@ -130,6 +130,10 @@ fun Chip(text: String, selected: Boolean, onClick: () -> Unit, outlined: Boolean
 }
 
 private fun Modifier.borderPill() = this.border(1.dp, Ink.faint, RoundedCornerShape(50))
+
+/** 밝은 사진 위 칸에서는 버튼 바탕을 어둡게 해서 글씨가 읽히게 한다. */
+@Composable
+private fun chipGround() = if (LocalPanelFloor.current > 0f) Color.Black.copy(alpha = 0.4f) else Ink.chip
 
 /** 알약 버튼: 높이 40dp, 누르는 곳 48dp. */
 @Composable
@@ -153,7 +157,7 @@ fun Pill(
                 .then(if (wide) Modifier.fillMaxWidth() else Modifier)
                 .height(40.dp)
                 .clip(RoundedCornerShape(50))
-                .background(if (primary) Ink.chipOn else Ink.chip)
+                .background(if (primary) Ink.chipOn else chipGround())
                 .padding(horizontal = 18.dp),
             contentAlignment = Alignment.Center,
         ) {
@@ -330,7 +334,7 @@ fun Segmented(labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
             Box(
                 Modifier
                     .weight(1f)
-                    .heightIn(min = 40.dp)
+                    .heightIn(min = 48.dp)
                     .clip(RoundedCornerShape(9.dp))
                     .background(if (i == selected) Ink.chipOn else Color.Transparent)
                     .clickable(role = Role.Tab) { onSelect(i) },

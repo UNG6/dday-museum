@@ -152,7 +152,7 @@ fun openLink(ctx: Context, url: String) {
 @Composable
 fun KindBadge(i: MuseumItem) {
     Text(
-        kindBadge(i), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (i.kind == MuseumKind.GIF || i.kind == MuseumKind.VIDEO || i.kind == MuseumKind.PHOTO) Color(0xFF111111) else Color.White,
+        kindBadge(i), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, color = if (i.kind == MuseumKind.GIF || i.kind == MuseumKind.VIDEO || i.kind == MuseumKind.PHOTO) Color(0xFF111111) else Color.White,
         modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(badgeColor(i.kind)).padding(horizontal = 5.dp, vertical = 1.dp),
     )
 }
@@ -249,14 +249,14 @@ fun MuseumScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (handle != Modifier) {
-                        Box(handle.size(32.dp, 48.dp), contentAlignment = Alignment.Center) { LineIcon(Icon.HANDLE, Ink.faint, 20.dp) }
+                        Box(handle.size(48.dp), contentAlignment = Alignment.Center) { LineIcon(Icon.HANDLE, Ink.faint, 20.dp) }
                     }
                     Box(Modifier.width(104.dp).aspectRatio(16f / 10f).clip(RoundedCornerShape(8.dp))) {
                         Thumb(thumbOf(item), item.title, Modifier.fillMaxSize())
                         Box(Modifier.padding(4.dp).align(Alignment.TopStart)) { KindBadge(item) }
                         val corner = rangeText(item) ?: if (item.isLink()) "링크" else sizes[item.id]?.takeIf { it > 0 }?.let(::sizeText)
                         corner?.let {
-                            Text(it, fontSize = 11.sp, color = Color.White, modifier = Modifier.align(Alignment.BottomEnd).padding(3.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xB3000000)).padding(horizontal = 4.dp))
+                            Text(it, fontSize = 12.sp, lineHeight = 15.sp, color = Color.White, modifier = Modifier.align(Alignment.BottomEnd).padding(3.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xB3000000)).padding(horizontal = 4.dp))
                         }
                     }
                     Column(Modifier.weight(1f).padding(start = 12.dp)) {
@@ -308,7 +308,11 @@ fun MuseumViewScreen(
     }
     if (land && playable) {
         BackHandler(enabled = big) { big = false; turn(false) }
-        Box(Modifier.fillMaxSize().background(Color.Black)) { player() }
+        Box(Modifier.fillMaxSize().background(Color.Black)) { player()
+            Box(Modifier.align(Alignment.TopEnd).padding(12.dp).clip(RoundedCornerShape(50)).background(Color(0x80000000))) {
+                IconButton(Icon.CLOSE, "작게", { if (big) { big = false; turn(false) } else onBack() }, tint = Color.White)
+            }
+        }
         return
     }
 
@@ -515,10 +519,12 @@ fun MuseumAddScreen(
         }
     }
 
+    // 제목을 못 받아도 나중에 알아볼 수 있게 날짜를 붙인다.
+    val clipName = java.time.LocalDate.now().let { "유튜브 클립 ${it.monthValue}.${it.dayOfMonth}" }
     fun save() {
         when (tab) {
-            0 -> if (yt != null) onSave(listOf(if (existing != null) existing.copy(title = ytName.ifBlank { "유튜브 클립" }, category = category, url = ytUrl.trim(), videoId = yt.first, shorts = yt.second, startSec = start, endSec = end) else MuseumItem(
-                id = UUID.randomUUID().toString().take(12), kind = MuseumKind.YOUTUBE, title = ytName.ifBlank { "유튜브 클립" },
+            0 -> if (yt != null) onSave(listOf(if (existing != null) existing.copy(title = ytName.ifBlank { clipName }, category = category, url = ytUrl.trim(), videoId = yt.first, shorts = yt.second, startSec = start, endSec = end) else MuseumItem(
+                id = UUID.randomUUID().toString().take(12), kind = MuseumKind.YOUTUBE, title = ytName.ifBlank { clipName },
                 category = category, url = ytUrl.trim(), videoId = yt.first, shorts = yt.second, startSec = start, endSec = end,
             )))
             1 -> if (queue.isNotEmpty()) onSave(queue.mapIndexed { i, m ->
@@ -531,7 +537,8 @@ fun MuseumAddScreen(
             )))
         }
     }
-    val canSave = when (tab) { 0 -> yt != null; 1 -> queue.isNotEmpty() && !busy; else -> linkUrl.startsWith("http") }
+    val upsideDown = end > 0 && end <= start
+    val canSave = when (tab) { 0 -> yt != null && !upsideDown; 1 -> queue.isNotEmpty() && !busy; else -> linkUrl.startsWith("http") }
     val changed = if (existing != null) start != existing.startSec || end != existing.endSec || ytName != existing.title || category != existing.category || ytUrl != existing.url
     else ytUrl.isNotBlank() || queue.isNotEmpty() || linkUrl.isNotBlank()
     val leave = rememberLeave(changed, if (canSave) ({ save() }) else null, onBack)
@@ -545,13 +552,13 @@ fun MuseumAddScreen(
                 0 -> {
                     if (yt != null) {
                         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)).background(Color.Black)) {
-                            YouTubePlayer(yt.first, start, end, addMuted, control, Modifier.fillMaxSize())
+                            YouTubePlayer(yt.first, start, end, addMuted, control, Modifier.fillMaxSize(), loop = false)
                         }
                         control.error?.let { Hint(it) }
                         VGap(6.dp)
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                             Pill(if (addMuted) "소리 켜기" else "소리 끄기", { addMuted = !addMuted })
-                            Pill("구간 처음부터", { control.seek(start) })
+                            Pill("구간 미리보기", { control.preview() })
                         }
                         val dur = control.duration
                         if (dur > 0) {
@@ -586,6 +593,7 @@ fun MuseumAddScreen(
                                     Pill("지금 위치", { end = control.current; endText = Net.mmss(end) })
                                 }
                             }
+                            if (upsideDown) Text("끝이 시작보다 앞이에요. 시각을 고쳐 주세요.", fontSize = Size.sub, color = Ink.danger)
                             Hint("영상을 보다가 '지금 위치'를 누르면 그 시각이 들어가요. 저장하면 이 구간만 반복해서 봐요.")
                             SectionLabel("이름")
                             Input(ytName, { ytName = it }, "영상 제목")
@@ -613,8 +621,8 @@ fun MuseumAddScreen(
                             queue.toList().forEach { m ->
                                 Box(Modifier.size(96.dp).clip(RoundedCornerShape(8.dp))) {
                                     Thumb(m.path, "올릴 파일", Modifier.fillMaxSize())
-                                    Text(sizeText(File(m.path).length()), fontSize = 11.sp, color = Color.White, modifier = Modifier.align(Alignment.BottomStart).padding(3.dp).background(Color(0xB3000000)).padding(horizontal = 3.dp))
-                                    Text(when (m.type) { BgType.GIF -> "GIF"; BgType.VIDEO -> "영상"; else -> "사진" }, fontSize = 11.sp, color = Color(0xFF111111), modifier = Modifier.align(Alignment.TopEnd).padding(3.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFFFFE36E)).padding(horizontal = 4.dp))
+                                    Text(sizeText(File(m.path).length()), fontSize = 12.sp, lineHeight = 15.sp, color = Color.White, modifier = Modifier.align(Alignment.BottomStart).padding(3.dp).background(Color(0xB3000000)).padding(horizontal = 3.dp))
+                                    Text(when (m.type) { BgType.GIF -> "GIF"; BgType.VIDEO -> "영상"; else -> "사진" }, fontSize = 12.sp, lineHeight = 15.sp, color = Color(0xFF111111), modifier = Modifier.align(Alignment.TopEnd).padding(3.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFFFFE36E)).padding(horizontal = 4.dp))
                                     Box(Modifier.align(Alignment.BottomEnd).size(36.dp).clickable(onClickLabel = "빼기") { queue.remove(m) }, contentAlignment = Alignment.Center) {
                                         Box(Modifier.size(22.dp).clip(RoundedCornerShape(50)).background(Color(0xCC000000)), contentAlignment = Alignment.Center) { LineIcon(Icon.CLOSE, Color.White, 14.dp) }
                                     }

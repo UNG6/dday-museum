@@ -53,7 +53,9 @@ class PlaceTest {
         for (i in 0..100) {
             val l = i / 100f
             val under = l * (1 - Place.panelFloor(l))
-            val contrast = 1.05 / (lin(under.toDouble()) + 0.05)
+            // 80% 흰색(보조 글씨)
+            val sub = under * 0.2 + 0.8
+            val contrast = (lin(sub) + 0.05) / (lin(under.toDouble()) + 0.05)
             assertTrue("밝기 $l 대비 $contrast", contrast >= 4.5)
         }
     }

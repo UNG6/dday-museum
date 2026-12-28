@@ -134,7 +134,7 @@ object Render {
      * centerY: 글자 묶음의 가운데 높이. maxW·maxH: 이 안에 들어가게 줄인다.
      * pxPerSp: 글씨 크기 단위(화면 밀도 × 배율).
      */
-    fun drawText(ctx: Context, c: Canvas, d: DDay, data: AppData, cx: Float, centerY: Float, maxW: Float, maxH: Float, pxPerSp: Float, today: LocalDate = LocalDate.now(), applyOffset: Boolean = true, w: Float = 0f, h: Float = 0f) {
+    fun drawText(ctx: Context, c: Canvas, d: DDay, data: AppData, cx: Float, centerY: Float, maxW: Float, maxH: Float, pxPerSp: Float, today: LocalDate = LocalDate.now(), applyOffset: Boolean = true, w: Float = 0f, h: Float = 0f, topAt: Float? = null, bottomAt: Float? = null) {
         val v = DDayCalc.view(d, today)
         val t = d.decor.text
         val key = t.font.ifEmpty { data.settings.appFont }
@@ -164,6 +164,8 @@ object Render {
             small.setShadowLayer(small.textSize * 0.15f, 0f, small.textSize * 0.05f, Color.argb(150, 0, 0, 0))
         }
         val total = big.fontSpacing + small.fontSpacing * 2
+        // 위·아래에 붙일 때는 줄어든 글자 높이로 다시 잰다.
+        val centerY = if (topAt != null) topAt + total / 2 else if (bottomAt != null) bottomAt - total / 2 else centerY
         c.save()
         if (applyOffset) {
             c.translate(t.offsetX * w, t.offsetY * h)
@@ -200,7 +202,13 @@ object Render {
         val bg = if (size == null) d.decor.bg else Place.refocus(d.decor.bg, size.first, size.second, min(dm.widthPixels, dm.heightPixels).toFloat(), max(dm.widthPixels, dm.heightPixels).toFloat(), w, h)
         val frame = loadFor(bg, w, h)
         drawBackground(c, bg, frame, w, h)
-        drawText(ctx, c, d, data, w / 2, h / 2, w * 0.9f, h * 0.86f, density, applyOffset = false)
+        val media = bg.type == BgType.IMAGE || bg.type == BgType.GIF || bg.type == BgType.VIDEO
+        val at = data.settings.widgetText.let { if (it == "auto") (if (media) "bottom" else "mid") else it }
+        val pad = h * 0.05f
+        drawText(
+            ctx, c, d, data, w / 2, h / 2, w * 0.9f, if (at == "mid") h * 0.86f else h * 0.5f, density, applyOffset = false,
+            topAt = if (at == "top") pad else null, bottomAt = if (at == "bottom") h - pad else null,
+        )
         return bmp
     }
 }

@@ -1,5 +1,6 @@
 package com.ung6.ddaymuseum
 
+import androidx.navigation.NavBackStackEntry
 import com.ung6.ddaymuseum.ui.screens.PlayScreen
 import com.ung6.ddaymuseum.ui.screens.GuideScreen
 import android.Manifest
@@ -133,6 +134,15 @@ private fun AppNav(vm: AppViewModel, openCount: Int, pending: String?, consumed:
     val scope = rememberCoroutineScope()
     val ctx = androidx.compose.ui.platform.LocalContext.current
     fun home() = nav.popBackStack("home", inclusive = false)
+    // 백업 파일을 골라 되돌리기(다시 설치한 사람이 처음 화면에서 바로 쓴다).
+    val pickBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            val ok = runCatching { vm.restore(uri) }.isSuccess
+            android.widget.Toast.makeText(ctx, if (ok) "백업을 불러왔어요." else "이 파일로는 되돌리지 못했어요. dday로 시작하는 zip 파일을 골라 주세요.", android.widget.Toast.LENGTH_LONG).show()
+            if (ok) home()
+        }
+    }
+    val openBackup = { pickBackup.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) }
     val galleryFiles = remember(data) { vm.repo.mediaFiles().map { it.absolutePath } }
 
     // 처음 켰을 때 한 번만 사용법을 보여 준다.
@@ -148,7 +158,11 @@ private fun AppNav(vm: AppViewModel, openCount: Int, pending: String?, consumed:
     // 폰 사진첩에서 그림 하나 고르기(달력 그림용). 고르면 앱 안으로 복사한 경로를 넘긴다.
     val pickCallback = remember { mutableStateOf<((String) -> Unit)?>(null) }
     val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) scope.launch { runCatching { vm.importMedia(uri) }.getOrNull()?.let { m -> pickCallback.value?.invoke(m.path) } }
+        if (uri != null) scope.launch {
+            runCatching { vm.importMedia(uri) }
+                .onSuccess { m -> pickCallback.value?.invoke(m.path) }
+                .onFailure { android.widget.Toast.makeText(ctx, "그 파일을 읽지 못했어요. 다른 그림을 골라 보세요.", android.widget.Toast.LENGTH_LONG).show() }
+        }
     }
     val pickFromPhone: ((String) -> Unit) -> Unit = { cb ->
         pickCallback.value = cb
@@ -166,6 +180,7 @@ private fun AppNav(vm: AppViewModel, openCount: Int, pending: String?, consumed:
                 onOpen = { nav.navigate(it) },
                 onOpenDDay = { nav.navigate("detail/$it") },
                 onAdd = { nav.navigate("edit/new") },
+                onRestore = openBackup,
             )
         }
         composable("list") {
@@ -181,7 +196,7 @@ private fun AppNav(vm: AppViewModel, openCount: Int, pending: String?, consumed:
         }
         composable("detail/{id}") { entry ->
             val d = vm.dday(entry.arguments?.getString("id")) ?: data.ddays.find { it.id == entry.arguments?.getString("id") }
-            if (d == null) { BackOnce(nav); return@composable }
+            if (d == null) { BackOnce(nav, entry); return@composable }
             DDayDetailScreen(
                 d = d,
                 data = data,
@@ -192,6 +207,7 @@ private fun AppNav(vm: AppViewModel, openCount: Int, pending: String?, consumed:
                 onRepresentative = { vm.setRepresentative(d.id) },
                 onHidden = { vm.setHidden(d.id, it) },
                 onDelete = { vm.delete(d.id); nav.popBackStack() },
+                onNotify = { vm.setSettings { it.copy(notify = true) }; com.ung6.ddaymuseum.system.Phone.openNotifySettings(ctx) },
                 onWallpaper = { vm.setSettings { it.copy(wallpaperDDay = if (d.id == data.representativeId) "" else d.id) }; com.ung6.ddaymuseum.system.Phone.openWallpaper(ctx) },
             )
         }
@@ -215,7 +231,7 @@ private fun AppNav(vm: AppViewModel, openCount: Int, pending: String?, consumed:
         }
         composable("deco/{id}") { entry ->
             val d = vm.dday(entry.arguments?.getString("id"))
-            if (d == null) { BackOnce(nav); return@composable }
+            if (d == null) { BackOnce(nav, entry); return@composable }
             DecorateScreen(
                 d = d,
                 data = data,
@@ -328,7 +344,7 @@ private fun AppNav(vm: AppViewModel, openCount: Int, pending: String?, consumed:
                 data = data,
                 order = museumOrder(data, f, c, e.arguments?.getString("q") ?: ""),
                 startId = e.arguments?.getString("id") ?: "",
-                onBack = { nav.popBackStack() },
+                onBack = { nav.popFrom(e) },
                 onSave = vm::saveItem,
                 onRemove = vm::deleteItem,
                 onEditRange = { nav.navigate("madd?edit=$it") },
@@ -375,7 +391,7 @@ private fun AppNav(vm: AppViewModel, openCount: Int, pending: String?, consumed:
         }
         composable("play/{id}") { e ->
             val n = remember { data.news.find { it.videoId == e.arguments?.getString("id") } }
-            if (n == null) { BackOnce(nav); return@composable }
+            if (n == null) { BackOnce(nav, e); return@composable }
             PlayScreen(n, onBack = { nav.popBackStack() }) { nav.navigate("madd?url=${Uri.encode("https://www.youtube.com/" + if (n.shorts) "shorts/${n.videoId}" else "watch?v=${n.videoId}")}&tab=0") }
         }
         composable("guide") {
@@ -383,6 +399,7 @@ private fun AppNav(vm: AppViewModel, openCount: Int, pending: String?, consumed:
                 hasDDay = data.ddays.isNotEmpty(),
                 onClose = { vm.setSettings { it.copy(guideSeen = true) }; if (!nav.popBackStack()) nav.navigate("home") },
                 onAdd = { vm.setSettings { it.copy(guideSeen = true) }; nav.popBackStack(); nav.navigate("edit/new") },
+                onRestore = openBackup,
             )
         }
         composable("chan/{id}") { e ->
@@ -428,6 +445,12 @@ private fun CalRoute(nav: NavHostController, vm: AppViewModel, data: com.ung6.dd
 
 /** 지워진 D-day 화면에 남아 있으면 한 번 뒤로 간다. */
 @Composable
-private fun BackOnce(nav: NavHostController) {
-    LaunchedEffect(Unit) { nav.popBackStack() }
+private fun BackOnce(nav: NavHostController, entry: NavBackStackEntry) {
+    // 이미 나가는 중인 화면이면 또 뒤로 가지 않는다(홈까지 닫히는 것을 막는다).
+    LaunchedEffect(Unit) { nav.popFrom(entry) }
+}
+
+/** 이 화면이 맨 앞일 때만 뒤로 간다. */
+private fun NavHostController.popFrom(entry: NavBackStackEntry) {
+    if (currentBackStackEntry?.id == entry.id) popBackStack()
 }

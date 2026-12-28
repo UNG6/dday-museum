@@ -237,7 +237,7 @@ fun MonthGrid(data: AppData, ym: YearMonth, selected: LocalDate?, today: LocalDa
     val days = ym.lengthOfMonth()
     Row(Modifier.fillMaxWidth()) {
         weekSun.forEachIndexed { i, d ->
-            Text(d, fontSize = if (compact) 8.sp else Size.sub, color = if (i == 0) Ink.danger else Ink.sub, modifier = Modifier.weight(1f), textAlign = TextAlign.Center, maxLines = 1, softWrap = false)
+            Text(d, fontSize = if (compact) 9.sp else Size.sub, color = if (i == 0) Ink.danger else Ink.sub, modifier = Modifier.weight(1f), textAlign = TextAlign.Center, maxLines = 1, softWrap = false)
         }
     }
     for (week in 0 until (first + days + 6) / 7) {
@@ -262,7 +262,7 @@ fun MonthGrid(data: AppData, ym: YearMonth, selected: LocalDate?, today: LocalDa
                         ) {
                             Text(
                                 "$day",
-                                fontSize = if (compact) 9.sp else Size.body,
+                                fontSize = if (compact) 10.sp else Size.body,
                                 lineHeight = if (compact) 11.sp else Size.body * 1.4f,
                                 maxLines = 1,
                                 softWrap = false,
@@ -734,7 +734,7 @@ fun EventEditScreen(
                 SettingRow("D-day로 보기", null) { Toggle(asDDay) { asDDay = it; if (it && isNew) showInTab = true } }
                 Hint("켜면 달력 칸과 일정에 D-2처럼 남은 날이 나와요.")
                 if (asDDay) {
-                    SettingRow("D-day 탭에도 보이기", null) { Toggle(showInTab) { showInTab = it } }
+                    SettingRow("D-day 목록과 홈에도 보이기", null) { Toggle(showInTab) { showInTab = it } }
                     Hint(if (showInTab) "D-day 목록과 홈에도 나와요. 꾸미기도 할 수 있어요." else "달력에서만 보여요.")
                     SectionLabel("세는 방식")
                     ChipRow { CountMode.entries.forEach { m -> Chip(countModeLabel(m), mode == m, { mode = m }) } }

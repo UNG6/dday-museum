@@ -48,8 +48,8 @@ object Place {
         return clamp(a.copy(offsetX = x, offsetY = y), iw, ih, toW, toH)
     }
 
-    /** 흰 글씨가 4.5:1로 읽히는 가장 밝은 바탕(sRGB 0~1). */
-    const val READABLE = 0.46f
+    /** 보조 글씨(80% 흰색)까지 4.5:1로 읽히는 가장 밝은 바탕(sRGB 0~1). */
+    const val READABLE = 0.385f
 
     /** 밝기 luma(0~1)인 바탕 위 칸이 흰 글씨를 읽게 하려면 검정을 얼마나 덮어야 하는지. */
     fun panelFloor(luma: Float): Float = if (luma <= READABLE) 0f else 1f - READABLE / luma

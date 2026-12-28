@@ -52,6 +52,16 @@ fun rememberToday(): LocalDate {
     return today
 }
 
+/** 폰에서 이 앱 알림이 막혀 있는지. 폰 설정에 다녀오면 다시 확인한다. */
+@Composable
+fun rememberNotifyBlocked(): Boolean {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var blocked by remember { mutableStateOf(com.ung6.ddaymuseum.system.Phone.notifyBlocked(ctx)) }
+    val owner = LocalLifecycleOwner.current
+    LaunchedEffect(owner) { owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { blocked = com.ung6.ddaymuseum.system.Phone.notifyBlocked(ctx) } }
+    return blocked
+}
+
 // ---------- 나가기 전에 묻기 ----------
 
 /** 바꾼 게 있으면 나가기 전에 저장할지 묻는다. 돌려주는 함수를 '뒤로' 버튼에 건다. */
