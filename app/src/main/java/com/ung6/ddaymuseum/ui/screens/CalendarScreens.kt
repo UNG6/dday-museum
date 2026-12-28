@@ -1,12 +1,16 @@
 package com.ung6.ddaymuseum.ui.screens
 
-import android.graphics.BitmapFactory
+import com.ung6.ddaymuseum.ui.rememberToday
+import com.ung6.ddaymuseum.ui.rememberLeave
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -111,13 +115,8 @@ val eventColors = listOf("#FFFFFF", "#FF8FB1", "#8FD3FF", "#9CE5B0", "#FFE36E", 
 private val weekSun = listOf("일", "월", "화", "수", "목", "금", "토")
 private val weekMon = listOf("월", "화", "수", "목", "금", "토", "일")
 
-/** 그림 파일의 가로·세로(읽지 않고 크기만). */
-fun imageSize(path: String?): Pair<Int, Int>? {
-    if (path == null || !File(path).exists()) return null
-    val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeFile(path, o)
-    return if (o.outWidth > 0 && o.outHeight > 0) o.outWidth to o.outHeight else null
-}
+/** 그림 파일의 보이는 가로·세로(돌려 찍은 사진도 맞게). */
+fun imageSize(path: String?): Pair<Int, Int>? = com.ung6.ddaymuseum.ui.MediaInfo.size(path)
 
 /** 날짜 하나에 붙는 것: D-day 표시, 일정 점, 스티커. */
 private data class DayMarks(val labels: List<String>, val colors: List<Color>, val sticker: String)
@@ -147,11 +146,19 @@ fun CalendarScreen(
     onOpenDDay: (String) -> Unit,
     onMonthImage: (YearMonth) -> Unit,
 ) {
-    val today = remember { LocalDate.now() }
+    val today = rememberToday()
     var ym by rememberSaveable { mutableStateOf((startMonth ?: YearMonth.from(today)).toString()) }
     val month = YearMonth.parse(ym)
     var selected by rememberSaveable { mutableStateOf(today.toString()) }
     val sel = LocalDate.parse(selected)
+    // 자정이 지나면, 어제를 보고 있던 경우 오늘로 옮긴다.
+    var lastToday by rememberSaveable { mutableStateOf(today.toString()) }
+    LaunchedEffect(today) {
+        if (lastToday != today.toString()) {
+            if (selected == lastToday) { selected = today.toString(); ym = YearMonth.from(today).toString() }
+            lastToday = today.toString()
+        }
+    }
     val img = data.calendar.months[ym]?.takeIf { File(it.file).exists() }
     fun go(delta: Long) {
         val next = month.plusMonths(delta)
@@ -265,7 +272,7 @@ fun MonthGrid(data: AppData, ym: YearMonth, selected: LocalDate?, today: LocalDa
                             )
                             if (m != null && !compact) {
                                 if (m.sticker.isNotEmpty()) Text(m.sticker, fontSize = 11.sp)
-                                m.labels.take(1).forEach { Text(it, fontSize = 10.sp, color = Ink.sub, maxLines = 1, overflow = TextOverflow.Clip) }
+                                m.labels.take(1).forEach { Text(it, fontSize = 11.sp, lineHeight = 13.sp, color = Ink.sub, maxLines = 1, overflow = TextOverflow.Clip) }
                                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                                     m.colors.take(3).forEach { c -> Box(Modifier.size(5.dp).clip(CircleShape).background(c)) }
                                 }
@@ -307,7 +314,7 @@ fun ImageMonth(data: AppData, ym: YearMonth, img: CalImage, selected: LocalDate?
                     Column(Modifier.align(Alignment.BottomCenter), horizontalAlignment = Alignment.CenterHorizontally) {
                         if (m.sticker.isNotEmpty()) Text(m.sticker, fontSize = 10.sp)
                         m.labels.firstOrNull()?.let {
-                            Text(it, fontSize = 9.sp, color = Color.White, maxLines = 1, modifier = Modifier.clip(RoundedCornerShape(3.dp)).background(Color(0xB3000000)).padding(horizontal = 2.dp))
+                            Text(it, fontSize = 11.sp, lineHeight = 13.sp, color = Color.White, maxLines = 1, modifier = Modifier.clip(RoundedCornerShape(3.dp)).background(Color(0xB3000000)).padding(horizontal = 2.dp))
                         } ?: Box(Modifier.padding(bottom = 2.dp).size(5.dp).clip(CircleShape).background(m.colors.firstOrNull() ?: Color.White).border(0.5.dp, Color.Black.copy(alpha = 0.4f), CircleShape))
                     }
                 }
@@ -374,7 +381,7 @@ fun YearScreen(
     var y by rememberSaveable { mutableStateOf(year) }
     var tab by rememberSaveable { mutableStateOf(0) }
     var editing by rememberSaveable { mutableStateOf(false) }
-    val today = remember { LocalDate.now() }
+    val today = rememberToday()
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 12.dp)) {
         TopBar(if (tab == 0) "${y}년" else "${y}년 전체", onBack = onBack) {
             IconButton(Icon.BACK, "작년", { y-- })
@@ -531,13 +538,13 @@ fun CalImageScreen(
 ) {
     var img by remember { mutableStateOf(current) }
     var galleryOpen by remember { mutableStateOf(false) }
-    val today = remember { LocalDate.now() }
+    val today = rememberToday()
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 12.dp)) {
-        TopBar(title, onBack = onBack) { Pill("저장", { onSave(img) }, primary = true) }
+        TopBar(title, onBack = rememberLeave(img != current, { onSave(img) }, onBack)) { Pill("저장", { onSave(img) }, primary = true) }
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Pill(if (img == null) "폰에서 그림 고르기" else "다른 그림", { pickFromPhone { p -> img = (img ?: CalImage(file = p)).copy(file = p) } }, primary = img == null)
-                Pill("미니 갤러리에서", { galleryOpen = true })
+                Pill("앱에 있는 파일", { galleryOpen = true })
                 if (img != null) Pill("빼기", { img = null }, danger = true)
             }
             val cur = img
@@ -549,7 +556,7 @@ fun CalImageScreen(
                 VGap(8.dp)
                 Panel(modifier = Modifier.fillMaxWidth()) {
                     SectionLabel(if (year) "12달이 있는 부분" else "날짜 칸이 있는 부분")
-                    Hint("그림 위 동그라미(왼쪽 위·오른쪽 아래)를 끌어서 맞추거나, 아래 막대로 조금씩 맞춰요.")
+                    Hint("네 모서리 동그라미를 끌어 날짜 칸에 맞춰요. 가운데 동그라미를 끌면 전체가 옮겨져요. 조금씩은 아래 막대로.")
                     Adjust("왼쪽", cur.left) { img = cur.copy(left = it.coerceAtMost(cur.right - 0.05f)) }
                     Adjust("위", cur.top) { img = cur.copy(top = it.coerceAtMost(cur.bottom - 0.05f)) }
                     Adjust("오른쪽", cur.right) { img = cur.copy(right = it.coerceAtLeast(cur.left + 0.05f)) }
@@ -618,32 +625,40 @@ private fun GridAdjuster(img: CalImage, ym: YearMonth, year: Boolean, onChange: 
                     val r = img.right * size.width; val b = img.bottom * size.height
                     for (i in 0..cols) { val x = l + (r - l) * i / cols; drawLine(line, Offset(x, t), Offset(x, b), 2f) }
                     for (j in 0..rows) { val yy = t + (b - t) * j / rows; drawLine(line, Offset(l, yy), Offset(r, yy), 2f) }
-                    drawCircle(Color.White, 14f, Offset(l, t)); drawCircle(line, 10f, Offset(l, t))
-                    drawCircle(Color.White, 14f, Offset(r, b)); drawCircle(line, 10f, Offset(r, b))
+                    val dot = 11.dp.toPx()
+                    listOf(Offset(l, t), Offset(r, t), Offset(l, b), Offset(r, b), Offset((l + r) / 2, (t + b) / 2)).forEach { o ->
+                        drawCircle(Color.Black.copy(alpha = 0.45f), dot + 2.dp.toPx(), o)
+                        drawCircle(Color.White, dot, o)
+                        drawCircle(line, dot * 0.62f, o)
+                    }
                 }
                 .pointerInput(img.file) {
-                    var corner = 0 // 1 = 왼쪽 위, 2 = 오른쪽 아래, 3 = 전체 옮기기
-                    detectDragGestures(
-                        onDragStart = { p ->
+                    // 동그라미를 잡았을 때만 움직인다. 다른 곳을 밀면 화면이 그냥 스크롤된다.
+                    val reach = 32.dp.toPx()
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val c0 = latest
+                        fun at(x: Float, y: Float) = (Offset(x * wPx, y * hPx) - down.position).getDistance()
+                        val hit = listOf(
+                            1 to at(c0.left, c0.top), 2 to at(c0.right, c0.top), 3 to at(c0.left, c0.bottom), 4 to at(c0.right, c0.bottom),
+                            5 to at((c0.left + c0.right) / 2, (c0.top + c0.bottom) / 2),
+                        ).minBy { it.second }.takeIf { it.second < reach }?.first ?: return@awaitEachGesture
+                        down.consume()
+                        drag(down.id) { ch ->
+                            val d = ch.positionChange()
+                            ch.consume()
                             val c = latest
-                            val d1 = (Offset(c.left * wPx, c.top * hPx) - p).getDistance()
-                            val d2 = (Offset(c.right * wPx, c.bottom * hPx) - p).getDistance()
-                            corner = when { d1 < 120 && d1 <= d2 -> 1; d2 < 120 -> 2; else -> 3 }
-                        },
-                    ) { ch, drag ->
-                        ch.consume()
-                        val c = latest
-                        val dx = drag.x / wPx; val dy = drag.y / hPx
-                        onChange(
-                            when (corner) {
-                                1 -> c.copy(left = (c.left + dx).coerceIn(0f, c.right - 0.05f), top = (c.top + dy).coerceIn(0f, c.bottom - 0.05f))
-                                2 -> c.copy(right = (c.right + dx).coerceIn(c.left + 0.05f, 1f), bottom = (c.bottom + dy).coerceIn(c.top + 0.05f, 1f))
-                                else -> {
-                                    val mx = dx.coerceIn(-c.left, 1f - c.right); val my = dy.coerceIn(-c.top, 1f - c.bottom)
-                                    c.copy(left = c.left + mx, right = c.right + mx, top = c.top + my, bottom = c.bottom + my)
-                                }
-                            },
-                        )
+                            val dx = d.x / wPx; val dy = d.y / hPx
+                            if (hit == 5) {
+                                val mx = dx.coerceIn(-c.left, 1f - c.right); val my = dy.coerceIn(-c.top, 1f - c.bottom)
+                                onChange(c.copy(left = c.left + mx, right = c.right + mx, top = c.top + my, bottom = c.bottom + my))
+                            } else {
+                                var n = c
+                                n = if (hit == 1 || hit == 3) n.copy(left = (c.left + dx).coerceIn(0f, c.right - 0.05f)) else n.copy(right = (c.right + dx).coerceIn(c.left + 0.05f, 1f))
+                                n = if (hit == 1 || hit == 2) n.copy(top = (c.top + dy).coerceIn(0f, c.bottom - 0.05f)) else n.copy(bottom = (c.bottom + dy).coerceIn(c.top + 0.05f, 1f))
+                                onChange(n)
+                            }
+                        }
                     }
                 },
         )
@@ -669,11 +684,13 @@ fun EventEditScreen(
     var mode by remember { mutableStateOf(linked?.countMode ?: CountMode.BASIC) }
     var pick by remember { mutableStateOf<String?>(null) }
     var confirm by remember { mutableStateOf(false) }
-    val today = remember { LocalDate.now() }
+    val today = rememberToday()
+    val save = { onSave(e.copy(name = e.name.trim().ifEmpty { "일정" }), asDDay, showInTab, mode) }
+    val leave = rememberLeave(e != initial || asDDay != (linked != null) || (linked != null && (mode != linked.countMode || showInTab == linked.hidden)), save, onBack)
 
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 12.dp)) {
-        TopBar(if (isNew) "일정 추가" else "일정 고치기", onBack = onBack) {
-            Pill("저장", { onSave(e.copy(name = e.name.trim().ifEmpty { "일정" }), asDDay, showInTab, mode) }, primary = true)
+        TopBar(if (isNew) "일정 추가" else "일정 고치기", onBack = leave) {
+            Pill("저장", save, primary = true)
         }
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Panel(modifier = Modifier.fillMaxWidth()) {

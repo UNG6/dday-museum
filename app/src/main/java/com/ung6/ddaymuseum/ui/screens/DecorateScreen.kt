@@ -1,5 +1,9 @@
 package com.ung6.ddaymuseum.ui.screens
 
+import com.ung6.ddaymuseum.ui.rememberToday
+import com.ung6.ddaymuseum.ui.rememberMediaSize
+import com.ung6.ddaymuseum.ui.HomeMetrics
+import com.ung6.ddaymuseum.logic.Place
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -112,10 +116,12 @@ fun DecorateScreen(
     var tab by rememberSaveable { mutableStateOf(DecoTab.BG) }
     var replay by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
+    var importError by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val v = DDayCalc.view(d, LocalDate.now())
+    val v = DDayCalc.view(d, rememberToday())
     val family = Fonts.family(decor.text.font.ifEmpty { data.settings.appFont }, data.customFonts)
     val tgt = layout.screen("deco", "tgt")
+    val isHome = data.representativeId == d.id
     val sheet = layout.screen("deco", "sheet")
     val current by rememberUpdatedState(decor)
     // 바꾼 게 있으면 나가기 전에 물어본다.
@@ -141,8 +147,9 @@ fun DecorateScreen(
     val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) scope.launch {
             busy = true
-            val m = importMedia(uri)
-            decor = current.copy(bg = current.bg.copy(type = m.type, file = m.path, durationMs = m.durationMs, trimStartMs = 0, trimEndMs = 0, scale = 1f, offsetX = 0f, offsetY = 0f))
+            runCatching { importMedia(uri) }
+                .onSuccess { m -> decor = current.copy(bg = current.bg.copy(type = m.type, file = m.path, durationMs = m.durationMs, trimStartMs = 0, trimEndMs = 0, scale = 1f, offsetX = 0f, offsetY = 0f)); importError = false }
+                .onFailure { importError = true }
             busy = false
         }
     }
@@ -159,48 +166,56 @@ fun DecorateScreen(
         val media = decor.bg.type in listOf(BgType.IMAGE, BgType.GIF, BgType.VIDEO)
         val density = LocalDensity.current
 
-        // 배경 + 배경 탭에서는 끌어서 위치·두 손가락으로 확대(영역 자르기)
+        val mediaSize = rememberMediaSize(decor.bg.file.takeIf { media })
+        val liveSize by rememberUpdatedState(mediaSize)
+        // 배경 탭: 끌어서 보일 부분·두 손가락으로 확대. 글씨 탭: 끌어서 옮기기·두 손가락으로 크기와 기울기.
+        // 어디를 끌어도 되게 화면 전체가 손짓을 받는다.
         Box(
             Modifier
                 .fillMaxSize()
-                .then(
-                    if (tab == DecoTab.BG && media) Modifier.pointerInput(Unit) {
-                        detectTransformGestures { _, pan, zoom, _ ->
+                .pointerInput(tab) {
+                    if (tab != DecoTab.BG && tab != DecoTab.TEXT) return@pointerInput
+                    detectTransformGestures { _, pan, zoom, rot ->
+                        if (tab == DecoTab.BG) {
                             val b = current.bg
-                            decor = current.copy(
-                                bg = b.copy(
-                                    scale = (b.scale * zoom).coerceIn(0.5f, 5f),
-                                    offsetX = (b.offsetX + pan.x / w).coerceIn(-2f, 2f),
-                                    offsetY = (b.offsetY + pan.y / h).coerceIn(-2f, 2f),
-                                ),
+                            if (b.type !in listOf(BgType.IMAGE, BgType.GIF, BgType.VIDEO)) return@detectTransformGestures
+                            val moved = b.copy(
+                                scale = (b.scale * zoom).coerceIn(if (b.fit == BgFit.CROP) 1f else 0.3f, 5f),
+                                offsetX = (b.offsetX + pan.x / w).coerceIn(-5f, 5f),
+                                offsetY = (b.offsetY + pan.y / h).coerceIn(-5f, 5f),
                             )
-                        }
-                    } else Modifier,
-                ),
-        ) { BackgroundLayer(decor.bg) }
-
-        // 꾸밀 글씨: 글씨 탭에서 끌면 옮겨지고, 두 손가락으로 크기·기울기
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .padding(top = with(density) { (h * tgt.y / 100f).toDp() })
-                .then(
-                    if (tab == DecoTab.TEXT) Modifier.pointerInput(Unit) {
-                        detectTransformGestures { _, pan, zoom, rot ->
+                            decor = current.copy(bg = liveSize?.let { Place.clamp(moved, it.first, it.second, w, h) } ?: moved)
+                        } else {
                             val t = current.text
                             decor = current.copy(
                                 text = t.copy(
-                                    offsetX = (t.offsetX + pan.x / w).coerceIn(-0.5f, 0.5f),
-                                    offsetY = (t.offsetY + pan.y / h).coerceIn(-0.3f, 0.6f),
+                                    offsetX = (t.offsetX + pan.x / w).coerceIn(-0.45f, 0.45f),
+                                    offsetY = (t.offsetY + pan.y / h).coerceIn(-0.12f, 0.75f),
                                     sizeSp = (t.sizeSp * zoom).coerceIn(20f, 200f),
                                     rotation = ((t.rotation + rot + 180f) % 360f) - 180f,
                                 ),
                             )
                         }
-                    } else Modifier,
-                ),
-            contentAlignment = Alignment.TopCenter,
-        ) {
+                    }
+                },
+        ) { BackgroundLayer(decor.bg) }
+
+        // 홈에서 칸이 놓이는 자리: 글씨를 옮길 때 겹치는지 보이게 점선으로
+        if (tab == DecoTab.TEXT && isHome) {
+            androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                HomeMetrics.cards.values.filter { it.height > 1f }.forEach { r ->
+                    drawRoundRect(
+                        Color.White.copy(alpha = 0.55f), androidx.compose.ui.geometry.Offset(r.left, r.top), androidx.compose.ui.geometry.Size(r.width, r.height),
+                        androidx.compose.ui.geometry.CornerRadius(12.dp.toPx()),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(14f, 10f))),
+                    )
+                }
+            }
+        }
+
+        // 꾸밀 글씨: 홈에서 실제로 보이는 자리에 똑같이 놓는다.
+        val top = with(density) { ((HomeMetrics.heroTop ?: (h * tgt.y / 100f)).toDp() - 13.dp).coerceAtLeast(0.dp) }
+        Box(Modifier.fillMaxWidth().padding(top = top), contentAlignment = Alignment.TopCenter) {
             DecoratedDDayText(
                 caption = v.caption,
                 label = v.label,
@@ -214,7 +229,7 @@ fun DecorateScreen(
                         translationX = decor.text.offsetX * w
                         translationY = decor.text.offsetY * h
                     }
-                    .then(if (tab == DecoTab.TEXT) Modifier.border(1.dp, Color.White.copy(alpha = 0.6f), RoundedCornerShape(12.dp)).padding(12.dp) else Modifier.padding(13.dp)),
+                    .then(if (tab == DecoTab.TEXT) Modifier.border(1.dp, Color.White.copy(alpha = 0.6f), RoundedCornerShape(12.dp)).padding(13.dp) else Modifier.padding(13.dp)),
             )
         }
 
@@ -244,6 +259,7 @@ fun DecorateScreen(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
             Segmented(DecoTab.entries.map { it.label }, tab.ordinal) { tab = DecoTab.entries[it] }
+            if (importError) Text("그 파일을 읽지 못했어요. 다른 파일을 골라 보세요.", fontSize = Size.sub, color = Ink.danger, modifier = Modifier.padding(top = 6.dp))
             VGap(10.dp)
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 when (tab) {
@@ -307,7 +323,7 @@ private fun mmss(ms: Long): String {
 private fun ColumnScope.BgTab(decor: Decor, set: (Decor) -> Unit, onPickImage: () -> Unit, onPickVideo: () -> Unit) {
     val b = decor.bg
     fun bg(change: (com.ung6.ddaymuseum.data.Background) -> com.ung6.ddaymuseum.data.Background) = set(decor.copy(bg = change(b)))
-    SectionLabel("홈 화면 뒤에 깔리는 그림")
+    SectionLabel("무엇을 깔까요?")
     ChipRow {
         Chip("사진·GIF", b.type == BgType.IMAGE || b.type == BgType.GIF, onPickImage)
         Chip("영상", b.type == BgType.VIDEO, onPickVideo)
@@ -338,7 +354,7 @@ private fun ColumnScope.BgTab(decor: Decor, set: (Decor) -> Unit, onPickImage: (
                 Chip("전체 보이기", b.fit == BgFit.FIT, { bg { it.copy(fit = BgFit.FIT) } })
                 Chip("전체 + 흐린 바탕", b.fit == BgFit.FIT_BLUR, { bg { it.copy(fit = BgFit.FIT_BLUR) } })
             }
-            Text("화면을 끌어서 보일 부분을 고르고, 두 손가락으로 확대해요. 자막·버튼·검은 테두리를 화면 밖으로 밀어내면 잘린 것처럼 보여요.", fontSize = Size.sub, color = Ink.sub)
+            Text(if (b.fit == BgFit.CROP) "위의 사진을 끌어서 보일 부분을 고르고, 두 손가락으로 확대해요. 확대하면 자막·검은 테두리를 화면 밖으로 밀어낼 수 있어요." else "위의 사진을 끌어서 옮기고, 두 손가락으로 크기를 바꿔요.", fontSize = Size.sub, color = Ink.sub)
             Pill("위치·확대 처음대로", { bg { it.copy(scale = 1f, offsetX = 0f, offsetY = 0f) } })
             if (b.type == BgType.VIDEO && b.durationMs > 0) {
                 val end = if (b.trimEndMs > 0) b.trimEndMs else b.durationMs
@@ -366,7 +382,7 @@ private fun ColumnScope.BgTab(decor: Decor, set: (Decor) -> Unit, onPickImage: (
 private fun ColumnScope.TextTab(decor: Decor, data: AppData, set: (Decor) -> Unit, onAddFont: () -> Unit) {
     val t = decor.text
     fun tx(change: (com.ung6.ddaymuseum.data.TextDecor) -> com.ung6.ddaymuseum.data.TextDecor) = set(decor.copy(text = change(t)))
-    Text("홈에 크게 보이는 D-day 글자를 꾸며요. 화면의 글자를 끌어서 옮기고, 두 손가락으로 키우거나 기울여요.", fontSize = Size.sub, color = Ink.sub)
+    Text("위에서 끌면 글자가 옮겨지고, 두 손가락으로 키우거나 기울여요. 점선은 홈의 다른 칸 자리예요.", fontSize = Size.sub, color = Ink.sub)
     SectionLabel("글씨체")
     val current = t.font.ifEmpty { data.settings.appFont }
     ChipRow {
@@ -380,7 +396,6 @@ private fun ColumnScope.TextTab(decor: Decor, data: AppData, set: (Decor) -> Uni
     SettingRow("굵게", null) { Toggle(t.bold) { b -> tx { it.copy(bold = b) } } }
     SettingRow("그림자", null) { Toggle(t.shadow) { b -> tx { it.copy(shadow = b) } } }
     LabeledSlider("글자 간격", t.letterSpacing, -4f..12f, "%.1f".format(t.letterSpacing)) { x -> tx { it.copy(letterSpacing = x) } }
-    Text("화면에서 글씨를 끌면 옮겨지고, 두 손가락으로 크기와 기울기를 바꿔요.", fontSize = Size.sub, color = Ink.sub)
     Pill("위치·기울기 처음대로", { tx { it.copy(offsetX = 0f, offsetY = 0f, rotation = 0f) } })
 }
 

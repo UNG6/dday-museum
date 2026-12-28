@@ -1,5 +1,7 @@
 package com.ung6.ddaymuseum
 
+import com.ung6.ddaymuseum.ui.screens.PlayScreen
+import com.ung6.ddaymuseum.ui.screens.GuideScreen
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
@@ -129,8 +131,12 @@ private fun AppNav(vm: AppViewModel, openCount: Int, pending: String?, consumed:
     val data by vm.data.collectAsStateWithLifecycle()
     val layout = vm.layout
     val scope = rememberCoroutineScope()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     fun home() = nav.popBackStack("home", inclusive = false)
     val galleryFiles = remember(data) { vm.repo.mediaFiles().map { it.absolutePath } }
+
+    // 처음 켰을 때 한 번만 사용법을 보여 준다.
+    LaunchedEffect(Unit) { if (!data.settings.guideSeen && pending == null) nav.navigate("guide") }
 
     LaunchedEffect(pending) {
         if (pending != null) {
@@ -186,13 +192,14 @@ private fun AppNav(vm: AppViewModel, openCount: Int, pending: String?, consumed:
                 onRepresentative = { vm.setRepresentative(d.id) },
                 onHidden = { vm.setHidden(d.id, it) },
                 onDelete = { vm.delete(d.id); nav.popBackStack() },
+                onWallpaper = { vm.setSettings { it.copy(wallpaperDDay = if (d.id == data.representativeId) "" else d.id) }; com.ung6.ddaymuseum.system.Phone.openWallpaper(ctx) },
             )
         }
         composable("edit/{id}") { entry ->
             val id = entry.arguments?.getString("id")
             val existing = if (id == "new") null else vm.dday(id)
             val initial = remember(id) {
-                existing ?: DDay(id = vm.newId(), name = "", date = LocalDate.now().plusDays(100).toString())
+                existing ?: DDay(id = vm.newId(), name = "", date = LocalDate.now().toString())
             }
             DDayEditScreen(
                 initial = initial,
@@ -231,6 +238,9 @@ private fun AppNav(vm: AppViewModel, openCount: Int, pending: String?, consumed:
                 onBackup = vm::backup,
                 onRestore = vm::restore,
                 askNotify = askNotify,
+                canUndoRestore = vm.repo.canUndoRestore(),
+                onUndoRestore = vm::undoRestore,
+                onGuide = { nav.navigate("guide") },
             )
         }
 
@@ -299,36 +309,40 @@ private fun AppNav(vm: AppViewModel, openCount: Int, pending: String?, consumed:
                 onHome = { home() },
                 onAdd = { nav.navigate("madd") },
                 onNews = { nav.navigate("news") },
-                onOpen = { id, f, c -> nav.navigate("mview/$id?f=$f&c=${Uri.encode(c ?: "")}") },
+                onOpen = { id, f, c, q -> nav.navigate("mview/$id?f=$f&c=${Uri.encode(c ?: "")}&q=${Uri.encode(q)}") },
                 onMove = vm::moveItem,
                 onSort = { s -> vm.setSettings { it.copy(museumSort = s) } },
             )
         }
         composable(
-            "mview/{id}?f={f}&c={c}",
+            "mview/{id}?f={f}&c={c}&q={q}",
             arguments = listOf(
                 navArgument("f") { type = NavType.StringType; defaultValue = "ALL" },
                 navArgument("c") { type = NavType.StringType; defaultValue = "" },
+                navArgument("q") { type = NavType.StringType; defaultValue = "" },
             ),
         ) { e ->
             val f = e.arguments?.getString("f") ?: "ALL"
             val c = e.arguments?.getString("c")?.takeIf { it.isNotEmpty() }
             MuseumViewScreen(
                 data = data,
-                order = museumOrder(data, f, c),
+                order = museumOrder(data, f, c, e.arguments?.getString("q") ?: ""),
                 startId = e.arguments?.getString("id") ?: "",
                 onBack = { nav.popBackStack() },
                 onSave = vm::saveItem,
                 onRemove = vm::deleteItem,
+                onEditRange = { nav.navigate("madd?edit=$it") },
             )
         }
         composable(
-            "madd?url={url}&tab={tab}",
+            "madd?url={url}&tab={tab}&edit={edit}",
             arguments = listOf(
                 navArgument("url") { type = NavType.StringType; defaultValue = "" },
                 navArgument("tab") { type = NavType.IntType; defaultValue = 0 },
+                navArgument("edit") { type = NavType.StringType; defaultValue = "" },
             ),
         ) { e ->
+            val editing = remember { data.museum.find { it.id == e.arguments?.getString("edit") } }
             MuseumAddScreen(
                 data = data,
                 initialUrl = e.arguments?.getString("url") ?: "",
@@ -337,7 +351,9 @@ private fun AppNav(vm: AppViewModel, openCount: Int, pending: String?, consumed:
                 saveThumb = { url -> runCatching { vm.repo.saveBytes(Net.getBytes(url), "jpg") }.getOrNull() },
                 galleryFiles = galleryFiles,
                 onBack = { nav.popBackStack() },
+                existing = editing,
                 onSave = { items ->
+                    if (editing != null) { vm.saveItem(items.first()); nav.popBackStack(); return@MuseumAddScreen }
                     vm.saveItems(items)
                     nav.popBackStack()
                     if (nav.currentDestination?.route != "mus") nav.navigate("mus")
@@ -354,6 +370,19 @@ private fun AppNav(vm: AppViewModel, openCount: Int, pending: String?, consumed:
                 onEditChannel = { nav.navigate("chan/$it") },
                 onRefresh = { done -> vm.refreshNews(done) },
                 onSeen = vm::markSeen,
+                onPlay = { nav.navigate("play/${it.videoId}") },
+            )
+        }
+        composable("play/{id}") { e ->
+            val n = remember { data.news.find { it.videoId == e.arguments?.getString("id") } }
+            if (n == null) { BackOnce(nav); return@composable }
+            PlayScreen(n, onBack = { nav.popBackStack() }) { nav.navigate("madd?url=${Uri.encode("https://www.youtube.com/" + if (n.shorts) "shorts/${n.videoId}" else "watch?v=${n.videoId}")}&tab=0") }
+        }
+        composable("guide") {
+            GuideScreen(
+                hasDDay = data.ddays.isNotEmpty(),
+                onClose = { vm.setSettings { it.copy(guideSeen = true) }; if (!nav.popBackStack()) nav.navigate("home") },
+                onAdd = { vm.setSettings { it.copy(guideSeen = true) }; nav.popBackStack(); nav.navigate("edit/new") },
             )
         }
         composable("chan/{id}") { e ->
@@ -375,7 +404,7 @@ private fun AppNav(vm: AppViewModel, openCount: Int, pending: String?, consumed:
                 data = data,
                 files = files,
                 usage = { vm.repo.usage(it, data) },
-                onHome = { home() },
+                onHome = { nav.popBackStack() },
                 onDelete = vm::deleteFiles,
             )
         }

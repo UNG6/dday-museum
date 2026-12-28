@@ -1,5 +1,9 @@
 package com.ung6.ddaymuseum.ui
 
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.Lifecycle
 import android.annotation.SuppressLint
 import android.os.Handler
 import android.os.Looper
@@ -62,6 +66,7 @@ class YtControl {
     var error by mutableStateOf<String?>(null)
     private fun js(s: String) { web?.evaluateJavascript(s, null) }
     fun replay() = js("replay()")
+    fun pause() = js("if(player&&player.pauseVideo)player.pauseVideo()")
     fun setMuted(m: Boolean) = js("setMute(${m})")
     fun seek(sec: Float) = js("seek($sec)")
     fun setRange(start: Float, end: Float) = js("setRange($start,$end)")
@@ -127,8 +132,24 @@ fun YouTubePlayer(videoId: String, start: Float, end: Float, muted: Boolean, con
         update = { control.web = it },
         onRelease = { it.destroy(); control.web = null },
     )
+    // 앱을 나가면 멈추고, 돌아오면 다시 볼 수 있게.
+    PauseWithApp({ control.pause(); control.web?.onPause() }, { control.web?.onResume() })
     LaunchedEffect(muted) { control.setMuted(muted) }
     LaunchedEffect(start, end) { control.setRange(start, end) }
+}
+
+@Composable
+private fun PauseWithApp(onPause: () -> Unit, onResume: () -> Unit) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val p by rememberUpdatedState(onPause)
+    val r by rememberUpdatedState(onResume)
+    DisposableEffect(lifecycle) {
+        val obs = LifecycleEventObserver { _, e ->
+            if (e == Lifecycle.Event.ON_PAUSE) p() else if (e == Lifecycle.Event.ON_RESUME) r()
+        }
+        lifecycle.addObserver(obs)
+        onDispose { lifecycle.removeObserver(obs) }
+    }
 }
 
 /** 앱 안의 영상 파일 재생(재생 막대 포함). */
@@ -146,6 +167,7 @@ fun VideoPlayer(path: String, muted: Boolean, modifier: Modifier = Modifier) {
     }
     LaunchedEffect(muted) { player.volume = if (muted) 0f else 1f }
     DisposableEffect(player) { onDispose { player.release() } }
+    PauseWithApp({ player.pause() }, {})
     AndroidView(
         modifier = modifier,
         factory = { PlayerView(it).apply { this.player = player; setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING) } },

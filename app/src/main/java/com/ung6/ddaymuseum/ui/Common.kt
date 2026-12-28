@@ -1,5 +1,7 @@
 package com.ung6.ddaymuseum.ui
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -60,7 +62,7 @@ fun Panel(
     Column(
         modifier
             .clip(RoundedCornerShape(radius))
-            .background(Ink.panel(pa))
+            .background(Ink.panel(maxOf(pa, LocalPanelFloor.current)))
             .padding(padding),
         content = content,
     )
@@ -193,7 +195,7 @@ fun SettingRow(label: String, value: String? = null, onClick: (() -> Unit)? = nu
     ) {
         Text(label, fontSize = Size.body, modifier = Modifier.weight(1f))
         if (trailing != null) trailing()
-        else if (value != null) Text("$value ›", fontSize = Size.sub, color = Ink.sub, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp))
+        else if (value != null) Text(if (onClick != null) "$value ›" else value, fontSize = Size.sub, color = Ink.sub, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp))
     }
 }
 
@@ -224,14 +226,15 @@ fun Stack(modifier: Modifier = Modifier, gap: Dp = 12.dp, content: @Composable C
 
 // ---------- 아이콘 (에디터와 같은 선 아이콘) ----------
 
-enum class Icon { HOME, BACK, NEXT, PLUS, GEAR, HOURGLASS, CALENDAR, MUSEUM, FRAME, HANDLE, CHECK, GRID, PLAY, CLOSE }
+enum class Icon { HOME, BACK, NEXT, PLUS, GEAR, HOURGLASS, CALENDAR, MUSEUM, FRAME, HANDLE, CHECK, GRID, PLAY, CLOSE, BRUSH, SEARCH, EXPAND }
 
 @Composable
 fun IconButton(icon: Icon, label: String, onClick: () -> Unit, tint: Color = Ink.text) {
     Box(
         Modifier
             .size(48.dp)
-            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick),
+            .semantics { contentDescription = label }
+            .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         LineIcon(icon, tint, 24.dp)
@@ -252,6 +255,15 @@ fun LineIcon(icon: Icon, tint: Color, size: Dp) {
             Icon.GRID -> for (gx in listOf(.18f, .54f)) for (gy in listOf(.18f, .54f)) drawRoundRect(tint, p(gx, gy), GSize(s * .28f, s * .28f), CornerRadius(s * .05f), style = st)
             Icon.PLAY -> path(tint, st) { moveTo(.34f, .2f); lineTo(.8f, .5f); lineTo(.34f, .8f); close() }
             Icon.CLOSE -> { line(p(.24f, .24f), p(.76f, .76f)); line(p(.76f, .24f), p(.24f, .76f)) }
+            Icon.BRUSH -> {
+                path(tint, st) { moveTo(.86f, .14f); lineTo(.46f, .54f); moveTo(.86f, .14f); lineTo(.6f, .62f); lineTo(.46f, .54f) }
+                path(tint, st) { moveTo(.42f, .56f); lineTo(.26f, .62f); lineTo(.22f, .78f); lineTo(.12f, .86f); lineTo(.4f, .86f); lineTo(.52f, .76f); lineTo(.52f, .64f) }
+            }
+            Icon.SEARCH -> { drawCircle(tint, s * .26f, p(.43f, .43f), style = st); line(p(.63f, .63f), p(.84f, .84f)) }
+            Icon.EXPAND -> path(tint, st) {
+                moveTo(.18f, .38f); lineTo(.18f, .18f); lineTo(.38f, .18f); moveTo(.62f, .18f); lineTo(.82f, .18f); lineTo(.82f, .38f)
+                moveTo(.82f, .62f); lineTo(.82f, .82f); lineTo(.62f, .82f); moveTo(.38f, .82f); lineTo(.18f, .82f); lineTo(.18f, .62f)
+            }
             Icon.PLUS -> { line(p(.5f, .18f), p(.5f, .82f)); line(p(.18f, .5f), p(.82f, .5f)) }
             Icon.CHECK -> path(tint, st) { moveTo(.2f, .52f); lineTo(.42f, .74f); lineTo(.82f, .28f) }
             Icon.HANDLE -> { for (y in listOf(.36f, .5f, .64f)) line(p(.25f, y), p(.75f, y)) }

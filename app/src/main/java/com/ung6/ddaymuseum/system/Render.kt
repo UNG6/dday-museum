@@ -1,5 +1,6 @@
 package com.ung6.ddaymuseum.system
 
+import com.ung6.ddaymuseum.logic.Place
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -32,6 +33,8 @@ import kotlin.math.min
  * 배경(꽉 채우기·전체 보이기·위치·확대·흐림·어둡게)과 D-day 글자를 Canvas에 그린다.
  */
 object Render {
+    /** '어둡게 덮기' 100일 때 검정의 진하기(앱·위젯·배경화면 같게). */
+    const val DIM = 0.85f
 
     fun color(hex: String, fallback: Int = Color.WHITE): Int = runCatching { Color.parseColor(hex) }.getOrDefault(fallback)
 
@@ -79,15 +82,18 @@ object Render {
         }.getOrNull() ?: runCatching { BitmapFactory.decodeFile(f.absolutePath) }.getOrNull()
     }
 
+    /** w×h 칸에 놓았을 때 흐려지지 않을 만큼만 크게 읽는다. */
+    fun loadFor(bg: Background, w: Float, h: Float): Bitmap? {
+        val size = com.ung6.ddaymuseum.ui.MediaInfo.size(bg.file) ?: return loadFrame(bg, max(w, h).toInt())
+        val r = Place.of(bg, size.first, size.second, w, h)
+        val need = min(max(r.width, r.height).toInt(), max(size.first, size.second))
+        return loadFrame(bg, need.coerceIn(64, 4096))
+    }
+
     /** 앱과 같은 맞추기 규칙으로 그림이 놓일 자리. */
     fun placement(bg: Background, iw: Int, ih: Int, w: Float, h: Float, fit: BgFit = bg.fit): RectF {
-        val base = if (fit == BgFit.CROP) max(w / iw, h / ih) else min(w / iw, h / ih)
-        val s = base * bg.scale
-        val dw = iw * s
-        val dh = ih * s
-        val cx = w / 2 + bg.offsetX * w
-        val cy = h / 2 + bg.offsetY * h
-        return RectF(cx - dw / 2, cy - dh / 2, cx + dw / 2, cy + dh / 2)
+        val r = Place.of(bg.copy(fit = fit), iw, ih, w, h)
+        return RectF(r.left, r.top, r.right, r.bottom)
     }
 
     /** 싸게 흐리기: 작게 줄였다 키운다. */
@@ -120,7 +126,7 @@ object Render {
                 }
             }
         }
-        if (bg.dim > 0f) c.drawColor(Color.argb((bg.dim * 255).toInt(), 0, 0, 0))
+        if (bg.dim > 0f) c.drawColor(Color.argb((bg.dim * DIM * 255).toInt(), 0, 0, 0))
     }
 
     /**
@@ -188,9 +194,11 @@ object Render {
             c.drawText("D-day를 추가해 주세요", w / 2, h / 2, p)
             return bmp
         }
-        val bg = d.decor.bg
-        val frame = loadFrame(bg, max(wPx, hPx))
-        // 위젯은 홈 화면 전체가 아니라 작은 칸이라 위치·확대는 가운데 기준으로만 쓴다.
+        // 위젯 칸은 폰 화면과 모양이 달라서, 앱에서 고른 부분이 위젯 가운데에 오게 옮긴다.
+        val dm = ctx.resources.displayMetrics
+        val size = com.ung6.ddaymuseum.ui.MediaInfo.size(d.decor.bg.file)
+        val bg = if (size == null) d.decor.bg else Place.refocus(d.decor.bg, size.first, size.second, min(dm.widthPixels, dm.heightPixels).toFloat(), max(dm.widthPixels, dm.heightPixels).toFloat(), w, h)
+        val frame = loadFor(bg, w, h)
         drawBackground(c, bg, frame, w, h)
         drawText(ctx, c, d, data, w / 2, h / 2, w * 0.9f, h * 0.86f, density, applyOffset = false)
         return bmp

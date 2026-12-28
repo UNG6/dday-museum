@@ -104,7 +104,9 @@ object Alarms {
         am.cancel(fire)
         if (next != null) setExact(am, next.at, fire)
         val midnight = ms(LocalDate.now().plusDays(1), LocalTime.of(0, 0, 5))
-        am.set(AlarmManager.RTC, midnight, pi(ctx, ACTION_MIDNIGHT))
+        // 위젯이 있으면 자정에 꼭 맞춰 깨운다(안 그러면 몇 시간 늦을 수 있다).
+        if (runCatching { DDayWidget.count(ctx) }.getOrDefault(0) > 0) setExact(am, midnight, pi(ctx, ACTION_MIDNIGHT))
+        else am.set(AlarmManager.RTC, midnight, pi(ctx, ACTION_MIDNIGHT))
     }
 
     private fun setExact(am: AlarmManager, at: Long, p: PendingIntent) {
@@ -155,7 +157,8 @@ object Alarms {
 class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         Alarms.channels(context)
-        Alarms.handle(context, intent)
+        val done = goAsync()
+        Thread { try { runCatching { Alarms.handle(context, intent) } } finally { done.finish() } }.start()
     }
 }
 
@@ -163,8 +166,14 @@ class AlarmReceiver : BroadcastReceiver() {
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         Alarms.channels(context)
-        Alarms.schedule(context)
-        DDayWidget.updateAll(context)
-        NewsWorker.plan(context)
+        val done = goAsync()
+        Thread {
+            try {
+                runCatching { Alarms.schedule(context) }
+                runCatching { DDayWidget.updateAll(context) }
+                runCatching { NewsWorker.plan(context) }
+                runCatching { AutoBackup.plan(context) }
+            } finally { done.finish() }
+        }.start()
     }
 }

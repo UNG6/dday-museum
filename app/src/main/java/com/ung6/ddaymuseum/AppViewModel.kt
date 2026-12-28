@@ -1,5 +1,6 @@
 package com.ung6.ddaymuseum
 
+import com.ung6.ddaymuseum.system.AutoBackup
 import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
@@ -49,6 +50,7 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
         Alarms.channels(app)
         Alarms.schedule(app)
         NewsWorker.plan(app)
+        AutoBackup.plan(app)
     }
 
     override fun onCleared() {
@@ -99,6 +101,7 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
     fun setSettings(change: (Settings) -> Settings) {
         repo.update { it.copy(settings = change(it.settings)) }
         NewsWorker.plan(app)
+        AutoBackup.plan(app)
     }
 
     suspend fun importMedia(uri: Uri): ImportedMedia = repo.importMedia(uri)
@@ -228,6 +231,7 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
                 ddays = a.ddays.map { d -> if (d.decor.bg.file in paths) d.copy(decor = d.decor.copy(bg = d.decor.bg.copy(type = com.ung6.ddaymuseum.data.BgType.NONE, file = null))) else d },
                 museum = a.museum.filterNot { it.file != null && it.file in paths }.map { if (it.thumb in paths) it.copy(thumb = null) else it },
                 calendar = a.calendar.copy(
+                    bg = if (a.calendar.bg.file in paths) com.ung6.ddaymuseum.data.Background() else a.calendar.bg,
                     months = a.calendar.months.filterValues { it.file !in paths },
                     years = a.calendar.years.filterValues { it.file !in paths },
                 ),
@@ -237,4 +241,5 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
 
     suspend fun backup(uri: Uri) = repo.backup(uri)
     suspend fun restore(uri: Uri) = repo.restore(uri)
+    fun undoRestore() = repo.undoRestore()
 }

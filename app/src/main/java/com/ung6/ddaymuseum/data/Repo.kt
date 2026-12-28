@@ -31,15 +31,21 @@ class Repo private constructor(private val context: Context) {
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; prettyPrint = false }
     private val file = File(context.filesDir, "app.json")
+    /** 바로 전 저장 상태. */
+    private val prev = File(context.filesDir, "app.prev.json")
+    /** 백업에서 되돌리기 직전 상태. */
+    private val beforeRestore = File(context.filesDir, "app.before-restore.json")
     private val _data = MutableStateFlow(load())
     val data: StateFlow<AppData> = _data.asStateFlow()
 
-    private fun load(): AppData = try {
-        if (file.exists()) json.decodeFromString(AppData.serializer(), file.readText()) else AppData()
-    } catch (e: Exception) {
-        // 읽기에 실패하면 원본을 남겨 두고 빈 데이터로 시작한다.
-        file.copyTo(File(context.filesDir, "app.broken.${System.currentTimeMillis()}.json"), overwrite = true)
-        AppData()
+    private fun load(): AppData {
+        // 저장 파일이 깨졌으면 바로 전 상태를, 그것도 안 되면 빈 데이터를 쓴다.
+        for (f in listOf(file, prev)) {
+            if (!f.exists()) continue
+            runCatching { return json.decodeFromString(AppData.serializer(), f.readText()) }
+                .onFailure { runCatching { f.copyTo(File(context.filesDir, "app.broken.${System.currentTimeMillis()}.json"), overwrite = true) } }
+        }
+        return AppData()
     }
 
     @Synchronized
@@ -48,6 +54,7 @@ class Repo private constructor(private val context: Context) {
         _data.value = next
         val tmp = File(context.filesDir, "app.json.tmp")
         tmp.writeText(json.encodeToString(AppData.serializer(), next))
+        if (file.exists()) file.renameTo(prev)
         tmp.renameTo(file)
         cleanUnusedFonts(next)
         listeners.forEach { runCatching { it(next) } }
@@ -194,7 +201,17 @@ class Repo private constructor(private val context: Context) {
         // 다른 폰에서 만든 백업이면 파일 경로 앞부분이 다를 수 있어서 이 폰 경로로 바꾼다.
         val fixed = Regex("\"[^\"]*?/files/(media|fonts)/").replace(raw) { m -> "\"$root/${m.groupValues[1]}/" }
         val restored = json.decodeFromString(AppData.serializer(), fixed)
+        beforeRestore.writeText(json.encodeToString(AppData.serializer(), data.value))
         update { restored }
+    }
+
+    fun canUndoRestore() = beforeRestore.exists()
+
+    /** 되돌리기를 취소하고 그 직전 상태로. */
+    fun undoRestore() {
+        val before = json.decodeFromString(AppData.serializer(), beforeRestore.readText())
+        update { before }
+        beforeRestore.delete()
     }
 }
 

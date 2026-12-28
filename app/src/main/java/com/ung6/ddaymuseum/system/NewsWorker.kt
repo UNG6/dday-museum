@@ -27,8 +27,11 @@ object News {
         val known = data.news.map { it.videoId }.toSet()
         val fresh = mutableListOf<NewsItem>()
         val toNotify = mutableListOf<NewsItem>()
+        var failed = 0
         yt.forEach { ch ->
-            val list = runCatching { Net.channelVideos(ch.channelId, ch.name) }.getOrDefault(emptyList())
+            val got = runCatching { Net.channelVideos(ch.channelId, ch.name) }.getOrNull()
+            if (got == null) { failed++; return@forEach }
+            val list = got
                 .filter { ch.shorts || !it.shorts }
             val firstTime = data.news.none { it.channelId == ch.channelId }
             list.filter { it.videoId !in known }.forEach { item ->
@@ -41,14 +44,15 @@ object News {
         if (fresh.isNotEmpty()) {
             repo.update { a -> a.copy(news = (a.news + fresh).distinctBy { it.videoId }.sortedByDescending { it.published }.take(200)) }
         }
-        if (notify) toNotify.take(5).forEach { n ->
+        if (notify && data.settings.notify) toNotify.take(5).forEach { n ->
             val open = Intent(ctx, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
                 putExtra(MainActivity.EXTRA_ROUTE, "news")
             }
             Alarms.notify(ctx, n.videoId.hashCode(), Alarms.CH_NEWS, "${n.channelName} 새 ${if (n.shorts) "쇼츠" else "영상"}", n.title, open)
         }
-        return fresh.size
+        // 하나도 못 가져왔으면 -1: '새 영상 없음'과 구별한다.
+        return if (failed == yt.size) -1 else fresh.size
     }
 }
 

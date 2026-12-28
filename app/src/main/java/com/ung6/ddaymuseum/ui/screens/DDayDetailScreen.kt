@@ -1,5 +1,15 @@
 package com.ung6.ddaymuseum.ui.screens
 
+import com.ung6.ddaymuseum.ui.rememberToday
+import com.ung6.ddaymuseum.ui.rememberPanelFloor
+import com.ung6.ddaymuseum.ui.SectionLabel
+import com.ung6.ddaymuseum.ui.LocalPanelFloor
+import com.ung6.ddaymuseum.ui.Hint
+import com.ung6.ddaymuseum.ui.BackgroundLayer
+import com.ung6.ddaymuseum.system.Phone
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -72,14 +82,20 @@ fun DDayDetailScreen(
     onRepresentative: () -> Unit,
     onHidden: (Boolean) -> Unit,
     onDelete: () -> Unit,
+    onWallpaper: () -> Unit = {},
 ) {
-    val v = DDayCalc.view(d, LocalDate.now())
+    val v = DDayCalc.view(d, rememberToday())
+    val ctx = LocalContext.current
+    val floor = rememberPanelFloor(d.decor.bg)
+    var pinHelp by remember { mutableStateOf(false) }
     val isRep = d.id == data.representativeId
     var confirm by remember { mutableStateOf(false) }
     val card = layout.screen("ddv", "card")
     val info = layout.screen("ddv", "info")
     val family = Fonts.family(d.decor.text.font.ifEmpty { data.settings.appFont }, data.customFonts)
 
+    CompositionLocalProvider(LocalPanelFloor provides floor) { Box(Modifier.fillMaxSize()) {
+    BackgroundLayer(d.decor.bg, muted = true)
     Column(
         Modifier
             .fillMaxSize()
@@ -89,7 +105,7 @@ fun DDayDetailScreen(
     ) {
         TopBar("D-day", onBack = onBack) { Pill("편집", onEdit) }
         Panel(pa = card.pa, radius = card.r.dp, padding = 16.dp, modifier = Modifier.fillMaxWidth()) {
-            if (isRep) { Badge("홈에 크게 떠 있어요"); VGap(6.dp) }
+            if (isRep) { Badge("앱 홈에 떠 있어요"); VGap(6.dp) }
             if (d.hidden) { Badge("숨김 (목록에서 안 보여요)", light = false); VGap(6.dp) }
             Text(d.name, fontSize = Size.body18)
             Text(v.label, fontSize = Size.hero, fontWeight = FontWeight.Bold, fontFamily = family, lineHeight = 70.sp)
@@ -109,17 +125,26 @@ fun DDayDetailScreen(
             SettingRow("크게 보이는 글자", phraseSummary(d), onEdit)
             SettingRow("알림", alertSummary(d), onEdit)
             SettingRow("배경·글씨 꾸미기", decorSummary(d), onDecorate)
-            SettingRow("홈 큰 칸", if (isRep) "여기 떠 있어요" else "다른 D-day가 떠 있어요")
         }
         VGap(12.dp)
-        FlowRow {
-            if (!isRep && !d.hidden) Pill("홈에 크게 띄우기", onRepresentative, primary = true)
-            Pill("꾸미기", onDecorate)
+        Panel(pa = info.pa, radius = info.r.dp, padding = 12.dp, modifier = Modifier.fillMaxWidth()) {
+            SectionLabel("어디에 띄울까요?")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (isRep) Pill("앱 홈에 떠 있어요 ✓", {}) else if (!d.hidden) Pill("앱 홈에 크게", onRepresentative, primary = true)
+                Pill("폰 위젯", { if (!Phone.pinWidget(ctx, d.id)) pinHelp = true })
+                Pill("폰 배경화면", onWallpaper)
+            }
+            if (pinHelp) Hint("폰 홈 화면의 빈 곳을 길게 누름 → 위젯 → 'D-day 박물관'을 골라 주세요.")
+        }
+        VGap(12.dp)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Pill("배경·글씨 꾸미기", onDecorate, primary = d.decor.bg.type == BgType.NONE)
             Pill(if (d.hidden) "다시 보이기" else "숨기기", { onHidden(!d.hidden) })
-            Pill("삭제", { confirm = true }, danger = true)
+            Pill("지우기", { confirm = true }, danger = true)
         }
         VGap(24.dp)
     }
+    } }
 
     if (confirm) {
         AlertDialog(

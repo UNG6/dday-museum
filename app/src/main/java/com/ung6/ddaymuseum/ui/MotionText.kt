@@ -1,5 +1,8 @@
 package com.ung6.ddaymuseum.ui
 
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -67,15 +70,24 @@ fun DecoratedDDayText(
 ) {
     val color = parseColor(text.color)
     val shadow = if (text.shadow) Shadow(Color.Black.copy(alpha = 0.45f), Offset(0f, 3f), 10f) else null
+    // 긴 문구·큰 글씨는 화면 폭에 맞게 줄여 한 줄로 보인다(28sp보다 작아지면 두 줄로).
+    val measurer = rememberTextMeasurer()
+    val maxPx = with(LocalDensity.current) { (LocalConfiguration.current.screenWidthDp.dp - 72.dp).toPx() }
+    val fit = remember(label, text.sizeSp, text.bold, text.letterSpacing, family, maxPx) {
+        val probe = TextStyle(fontFamily = family, fontSize = text.sizeSp.sp, fontWeight = if (text.bold) FontWeight.Bold else FontWeight.Normal, letterSpacing = text.letterSpacing.sp)
+        val wide = measurer.measure(label, probe, softWrap = false, maxLines = 1).size.width
+        if (wide <= maxPx) 1f else maxOf(maxPx / wide * 0.98f, minOf(1f, 28f / text.sizeSp))
+    }
+    val sizeSp = text.sizeSp * fit
     val big = TextStyle(
         fontFamily = family,
-        fontSize = text.sizeSp.sp,
+        fontSize = sizeSp.sp,
         fontWeight = if (text.bold) FontWeight.Bold else FontWeight.Normal,
-        letterSpacing = text.letterSpacing.sp,
+        letterSpacing = (text.letterSpacing * fit).sp,
         color = color,
         shadow = shadow,
         textAlign = TextAlign.Center,
-        lineHeight = (text.sizeSp * 1.1f).sp,
+        lineHeight = (sizeSp * 1.1f).sp,
     )
     val small = TextStyle(fontFamily = family, color = color, shadow = shadow, textAlign = TextAlign.Center)
 
