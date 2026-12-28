@@ -52,6 +52,7 @@ class FlowTest {
     private var scenario: ActivityScenario<MainActivity>? = null
 
     private fun start(data: AppData) {
+        runCatching { androidx.work.WorkManager.initialize(ctx, androidx.work.Configuration.Builder().build()) }
         Repo.get(ctx).update { data }
         HomeMetrics.heroTop = null
         scenario = ActivityScenario.launch(MainActivity::class.java)
