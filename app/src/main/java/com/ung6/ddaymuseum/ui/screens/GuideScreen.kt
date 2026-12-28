@@ -81,6 +81,7 @@ fun GuideScreen(hasDDay: Boolean, onClose: () -> Unit, onAdd: () -> Unit, startP
         val label = if (!last) "다음" else if (hasDDay) "시작하기" else "첫 D-day 만들기"
         Pill(label, { if (!last) scope.launch { state.animateScrollToPage(state.currentPage + 1) } else if (hasDDay) onClose() else onAdd() }, primary = true, modifier = Modifier.fillMaxWidth(), wide = true)
         if (last && !hasDDay) Pill("전에 쓰던 백업 불러오기", onRestore, modifier = Modifier.fillMaxWidth(), wide = true)
+        if (last && !hasDDay) Text("백업 파일은 ${com.ung6.ddaymuseum.system.AutoBackup.WHERE}에 있어요.", fontSize = Size.sub, color = Ink.sub, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
         VGap(16.dp)
     }
 }

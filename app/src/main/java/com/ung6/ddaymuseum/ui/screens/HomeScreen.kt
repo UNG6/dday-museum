@@ -145,7 +145,8 @@ fun HomeScreen(
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                             // 밝은 사진 위에서는 톱니바퀴 뒤에 어두운 동그라미를 깐다.
                             val bright = floor > 0f
-                            Box(if (bright) Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.4f)) else Modifier) {
+                            val paper = !Ink.dark && bg.type != BgType.NONE
+                            Box(if (bright || paper) Modifier.clip(CircleShape).background(if (paper) Ink.panel(0.2f) else Color.Black.copy(alpha = 0.4f)) else Modifier) {
                                 IconButton(Icon.GEAR, "설정", { onOpen("settings") }, tint = if (bright) Color.White else Ink.onPanel(layout.home("top").tc))
                             }
                         }
