@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.ung6.ddaymuseum.ui.FlowTest" tests="27" skipped="0" failures="0" errors="0" timestamp="2026-12-28T10:28:48.686Z" hostname="runnervmee2he" time="49.419">
+  <properties/>
+  <testcase name="brokenFileFallsBack" classname="com.ung6.ddaymuseum.ui.FlowTest" time="7.157"/>
+  <testcase name="asksBeforeLosingInput" classname="com.ung6.ddaymuseum.ui.FlowTest" time="3.912"/>
+  <testcase name="asksBeforeDeletingFile" classname="com.ung6.ddaymuseum.ui.FlowTest" time="0.809"/>
+  <testcase name="findAndFixClip" classname="com.ung6.ddaymuseum.ui.FlowTest" time="1.257"/>
+  <testcase name="photoLeft" classname="com.ung6.ddaymuseum.ui.FlowTest" time="1.836"/>
+  <testcase name="smallWidget" classname="com.ung6.ddaymuseum.ui.FlowTest" time="0.164"/>
+  <testcase name="longPhrase" classname="com.ung6.ddaymuseum.ui.FlowTest" time="0.272"/>
+  <testcase name="deleteGoesBackOnce" classname="com.ung6.ddaymuseum.ui.FlowTest" time="0.285"/>
+  <testcase name="firstRun" classname="com.ung6.ddaymuseum.ui.FlowTest" time="2.491"/>
+  <testcase name="photoRight" classname="com.ung6.ddaymuseum.ui.FlowTest" time="1.811"/>
+  <testcase name="paperDecorate" classname="com.ung6.ddaymuseum.ui.FlowTest" time="1.846"/>
+  <testcase name="guideClosesWithBack" classname="com.ung6.ddaymuseum.ui.FlowTest" time="0.254"/>
+  <testcase name="blockedAlert" classname="com.ung6.ddaymuseum.ui.FlowTest" time="0.24"/>
+  <testcase name="detailWithPhoto" classname="com.ung6.ddaymuseum.ui.FlowTest" time="1.81"/>
+  <testcase name="calendarPicture" classname="com.ung6.ddaymuseum.ui.FlowTest" time="3.464"/>
+  <testcase name="removeLastClipGoesBackOnce" classname="com.ung6.ddaymuseum.ui.FlowTest" time="0.205"/>
+  <testcase name="photoBright" classname="com.ung6.ddaymuseum.ui.FlowTest" time="1.812"/>
+  <testcase name="paperGuide" classname="com.ung6.ddaymuseum.ui.FlowTest" time="0.275"/>
+  <testcase name="paperMoved" classname="com.ung6.ddaymuseum.ui.FlowTest" time="1.824"/>
+  <testcase name="paperTheme" classname="com.ung6.ddaymuseum.ui.FlowTest" time="5.135"/>
+  <testcase name="movedText" classname="com.ung6.ddaymuseum.ui.FlowTest" time="3.555"/>
+  <testcase name="backupRules" classname="com.ung6.ddaymuseum.ui.FlowTest" time="0.022"/>
+  <testcase name="heroStaysPut" classname="com.ung6.ddaymuseum.ui.FlowTest" time="0.202"/>
+  <testcase name="widgetPicture" classname="com.ung6.ddaymuseum.ui.FlowTest" time="0.113"/>
+  <testcase name="quietHome" classname="com.ung6.ddaymuseum.ui.FlowTest" time="1.779"/>
+  <testcase name="landscape" classname="com.ung6.ddaymuseum.ui.FlowTest" time="3.484"/>
+  <testcase name="shortPhone" classname="com.ung6.ddaymuseum.ui.FlowTest" time="3.402"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

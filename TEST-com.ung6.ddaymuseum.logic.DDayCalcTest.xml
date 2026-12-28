@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.ung6.ddaymuseum.logic.DDayCalcTest" tests="10" skipped="0" failures="0" errors="0" timestamp="2026-12-28T10:28:48.338Z" hostname="runnervmee2he" time="0.073">
+  <properties/>
+  <testcase name="basicPast" classname="com.ung6.ddaymuseum.logic.DDayCalcTest" time="0.064"/>
+  <testcase name="basicFuture" classname="com.ung6.ddaymuseum.logic.DDayCalcTest" time="0.002"/>
+  <testcase name="basicToday" classname="com.ung6.ddaymuseum.logic.DDayCalcTest" time="0.001"/>
+  <testcase name="months" classname="com.ung6.ddaymuseum.logic.DDayCalcTest" time="0.0"/>
+  <testcase name="monthlyRepeatClampsShortMonths" classname="com.ung6.ddaymuseum.logic.DDayCalcTest" time="0.0"/>
+  <testcase name="day1CountsStartDayAsOne" classname="com.ung6.ddaymuseum.logic.DDayCalcTest" time="0.0"/>
+  <testcase name="weeksAndWeekday" classname="com.ung6.ddaymuseum.logic.DDayCalcTest" time="0.002"/>
+  <testcase name="yearlyRepeatUsesNextOccurrence" classname="com.ung6.ddaymuseum.logic.DDayCalcTest" time="0.0"/>
+  <testcase name="percentFromStartDate" classname="com.ung6.ddaymuseum.logic.DDayCalcTest" time="0.001"/>
+  <testcase name="customPhraseWithPlaceholders" classname="com.ung6.ddaymuseum.logic.DDayCalcTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
