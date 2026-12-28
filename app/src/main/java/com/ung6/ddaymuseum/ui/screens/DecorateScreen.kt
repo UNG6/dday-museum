@@ -242,8 +242,10 @@ fun DecorateScreen(
                 .heightIn(min = 56.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Pill("취소", leave)
-            Text("꾸미기 · ${d.name}", maxLines = 1, fontSize = Size.title, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+            Box(Modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.35f))) { Pill("취소", leave) }
+            Box(Modifier.weight(1f).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+                Text(d.name, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, fontSize = Size.body, color = Color.White, textAlign = TextAlign.Center, modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.5f)).padding(horizontal = 14.dp, vertical = 6.dp))
+            }
             Pill(if (busy) "불러오는 중" else "저장", { if (!busy) onSave(decor) }, primary = true)
         }
 

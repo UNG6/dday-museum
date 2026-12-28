@@ -359,7 +359,7 @@ fun MuseumViewScreen(
                     }
                     VGap(8.dp)
                     val appName = when (item.kind) { MuseumKind.X -> "X 앱으로 열기"; MuseumKind.INSTAGRAM -> "인스타 앱으로 열기"; else -> "링크 열기" }
-                    Pill(appName, { openLink(ctx, item.url) }, primary = true, modifier = Modifier.fillMaxWidth())
+                    Pill(appName, { openLink(ctx, item.url) }, primary = true, modifier = Modifier.fillMaxWidth(), wide = true)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Pill("링크 복사", {
                             ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("링크", item.url))
@@ -385,12 +385,12 @@ fun MuseumViewScreen(
             }
             VGap(10.dp)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Pill("‹ 이전", { if (idx > 0) id = order[idx - 1].id }, modifier = Modifier.weight(1f))
-                Pill("다음 ›", { if (idx < order.lastIndex) id = order[idx + 1].id }, modifier = Modifier.weight(1f))
+                Pill("‹ 이전", { if (idx > 0) id = order[idx - 1].id }, modifier = Modifier.weight(1f), wide = true)
+                Pill("다음 ›", { if (idx < order.lastIndex) id = order[idx + 1].id }, modifier = Modifier.weight(1f), wide = true)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Pill("이름 고치기", { rename = true }, modifier = Modifier.weight(1f))
-                Pill("빼기", { confirm = true }, danger = true, modifier = Modifier.weight(1f))
+                Pill("이름 고치기", { rename = true }, modifier = Modifier.weight(1f), wide = true)
+                Pill("빼기", { confirm = true }, danger = true, modifier = Modifier.weight(1f), wide = true)
             }
             VGap(24.dp)
         }

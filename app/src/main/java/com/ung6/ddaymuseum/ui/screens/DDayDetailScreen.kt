@@ -1,5 +1,6 @@
 package com.ung6.ddaymuseum.ui.screens
 
+import com.ung6.ddaymuseum.ui.HGap
 import com.ung6.ddaymuseum.ui.rememberToday
 import com.ung6.ddaymuseum.ui.rememberPanelFloor
 import com.ung6.ddaymuseum.ui.SectionLabel
@@ -39,7 +40,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ung6.ddaymuseum.data.AppData
-import com.ung6.ddaymuseum.data.Appear
 import com.ung6.ddaymuseum.data.BgType
 import com.ung6.ddaymuseum.data.CountMode
 import com.ung6.ddaymuseum.data.DDay
@@ -103,9 +103,10 @@ fun DDayDetailScreen(
             .padding(horizontal = 16.dp)
             .verticalScroll(rememberScrollState()),
     ) {
-        TopBar("D-day", onBack = onBack) { Pill("편집", onEdit) }
+        // 사진 위에서도 제목과 버튼이 읽히게 칸에 담는다.
+        if (d.decor.bg.type == BgType.NONE) TopBar("D-day", onBack = onBack) { Pill("편집", onEdit) }
+        else { VGap(6.dp); Panel(pa = card.pa, radius = card.r.dp, padding = 0.dp, modifier = Modifier.fillMaxWidth()) { TopBar("D-day", onBack = onBack) { Pill("편집", onEdit); HGap(8.dp) } }; VGap(10.dp) }
         Panel(pa = card.pa, radius = card.r.dp, padding = 16.dp, modifier = Modifier.fillMaxWidth()) {
-            if (isRep) { Badge("앱 홈에 떠 있어요"); VGap(6.dp) }
             if (d.hidden) { Badge("숨김 (목록에서 안 보여요)", light = false); VGap(6.dp) }
             Text(d.name, fontSize = Size.body18)
             Text(v.label, fontSize = Size.hero, fontWeight = FontWeight.Bold, fontFamily = family, lineHeight = 70.sp)
@@ -124,7 +125,6 @@ fun DDayDetailScreen(
             SettingRow("세는 방식", countModeLabel(d.countMode) + if (d.repeat != Repeat.NONE) " · ${repeatLabel(d.repeat)}" else "", onEdit)
             SettingRow("크게 보이는 글자", phraseSummary(d), onEdit)
             SettingRow("알림", alertSummary(d), onEdit)
-            SettingRow("배경·글씨 꾸미기", decorSummary(d), onDecorate)
         }
         VGap(12.dp)
         Panel(pa = info.pa, radius = info.r.dp, padding = 12.dp, modifier = Modifier.fillMaxWidth()) {
@@ -137,11 +137,11 @@ fun DDayDetailScreen(
             if (pinHelp) Hint("폰 홈 화면의 빈 곳을 길게 누름 → 위젯 → 'D-day 박물관'을 골라 주세요.")
         }
         VGap(12.dp)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Panel(pa = info.pa, radius = info.r.dp, padding = 12.dp, modifier = Modifier.fillMaxWidth()) { FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Pill("배경·글씨 꾸미기", onDecorate, primary = d.decor.bg.type == BgType.NONE)
             Pill(if (d.hidden) "다시 보이기" else "숨기기", { onHidden(!d.hidden) })
             Pill("지우기", { confirm = true }, danger = true)
-        }
+        } }
         VGap(24.dp)
     }
     } }
@@ -169,15 +169,3 @@ private fun alertSummary(d: DDay): String {
     return "$days ${a.time}" + if (a.loud) " · 알람" else ""
 }
 
-private fun decorSummary(d: DDay): String {
-    val bg = when (d.decor.bg.type) {
-        BgType.NONE -> "배경 없음"
-        BgType.COLOR -> "단색"
-        BgType.GRADIENT -> "그라데이션"
-        BgType.IMAGE -> "사진"
-        BgType.GIF -> "GIF"
-        BgType.VIDEO -> "영상"
-    }
-    val motion = if (d.decor.motion.appear == Appear.NONE) "모션 없음" else "모션"
-    return "$bg · 글씨 · $motion"
-}
