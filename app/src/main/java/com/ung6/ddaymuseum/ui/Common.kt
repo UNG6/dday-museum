@@ -139,6 +139,8 @@ fun Pill(
     primary: Boolean = false,
     danger: Boolean = false,
     modifier: Modifier = Modifier,
+    /** 주어진 폭을 꽉 채운다. */
+    wide: Boolean = false,
 ) {
     Box(
         modifier
@@ -148,6 +150,7 @@ fun Pill(
     ) {
         Box(
             Modifier
+                .then(if (wide) Modifier.fillMaxWidth() else Modifier)
                 .height(40.dp)
                 .clip(RoundedCornerShape(50))
                 .background(if (primary) Ink.chipOn else Ink.chip)

@@ -12,6 +12,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.test.core.app.ActivityScenario
@@ -164,6 +166,63 @@ class FlowTest {
         start(sample(Background(type = BgType.IMAGE, file = photo("d.png", 900, 1900, true))))
         rule.onNodeWithText("D-23").performClick()
         shot("46_detail_photo", true)
+    }
+
+    /** E1: 클립 찾기 → 열기 → 구간 고치기 → 저장 */
+    @Test fun findAndFixClip() {
+        val clips = (1..40).map { com.ung6.ddaymuseum.data.MuseumItem("m$it", com.ung6.ddaymuseum.data.MuseumKind.YOUTUBE, if (it == 37) "마지막 보스전" else "클립 $it", videoId = "aaaaaaaaaaa", url = "https://youtu.be/aaaaaaaaaaa", startSec = 10f, endSec = 20f, createdAt = 1_790_000_000_000L + it) }
+        start(sample(Background()).copy(museum = clips))
+        rule.onNodeWithText("박물관").performClick()
+        rule.onNodeWithContentDescription("찾기").performClick()
+        rule.onNode(hasSetTextAction()).performTextInput("보스")
+        rule.waitForIdle()
+        shot("50_search")
+        rule.onNodeWithText("마지막 보스전").performClick()
+        rule.waitForIdle()
+        shot("51_clip")
+        rule.onNodeWithText("구간 고치기").performScrollTo().performClick()
+        rule.waitForIdle()
+        shot("52_clip_edit")
+        rule.onNodeWithText("0:20").performScrollTo().performTextReplacement("0:35")
+        rule.onNodeWithText("저장").performClick()
+        rule.waitForIdle()
+        assertEquals(35f, Repo.get(ctx).data.value.museum.find { it.id == "m37" }!!.endSec)
+        assertEquals(40, Repo.get(ctx).data.value.museum.size)
+    }
+
+    /** C2: 쓰는 파일은 묻고 나서 지운다 */
+    @Test fun asksBeforeDeletingFile() {
+        val f = photo("use.png", 300, 300)
+        start(sample(Background(type = BgType.IMAGE, file = f)))
+        rule.onNodeWithContentDescription("설정").performClick()
+        rule.onNodeWithText("올린 사진·영상과 용량").performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onAllNodesWithContentDescription("use.png")[0].performClick()
+        rule.onNodeWithText("지우기").performClick()
+        rule.waitForIdle()
+        assertTrue(File(f).exists())
+        rule.onNodeWithText("1개를 지울까요?").assertExists()
+        rule.onNodeWithText("지우기").performClick()
+        rule.waitForIdle()
+        assertFalse(File(f).exists())
+        assertEquals(BgType.NONE, Repo.get(ctx).data.value.ddays[0].decor.bg.type)
+    }
+
+    /** F7: 홈 칸을 끄면 배경이 넓게 보인다 */
+    @Test fun quietHome() {
+        val d = sample(Background(type = BgType.IMAGE, file = photo("q.png", 900, 1900)))
+        start(d.copy(settings = d.settings.copy(homeList = false, homeCalendar = false)))
+        shot("53_quiet_home", true)
+    }
+
+    @Test fun calendarPicture() {
+        val f = photo("cal.png", 900, 1200)
+        val ym = java.time.YearMonth.now().toString()
+        start(sample(Background()).copy(calendar = com.ung6.ddaymuseum.data.CalendarDecor(months = mapOf(ym to com.ung6.ddaymuseum.data.CalImage(f)))))
+        rule.onNodeWithText("달력").performClick()
+        shot("54_cal_picture", true)
+        rule.onNodeWithText("이 달 그림 (받은 달력 이미지)").performScrollTo().performClick()
+        shot("55_cal_adjust", true)
     }
 
     /** C4: 저장 파일이 깨지면 바로 전 상태로 */

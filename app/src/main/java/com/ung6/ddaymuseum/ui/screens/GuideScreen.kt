@@ -1,5 +1,6 @@
 package com.ung6.ddaymuseum.ui.screens
 
+import androidx.compose.ui.draw.rotate
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -48,10 +49,10 @@ private class Page(val title: String, val lines: List<String>, val art: @Composa
 @Composable
 fun GuideScreen(hasDDay: Boolean, onClose: () -> Unit, onAdd: () -> Unit, startPage: Int = 0) {
     val pages = listOf(
-        Page("날짜만 정하면 끝", listOf("이름과 날짜를 정하면 D-day가 만들어져요.", "반복, 100일째처럼 세기, 알림은 나중에 '더 정하기'에서 골라요.")) { ArtAdd() },
-        Page("내 사진 위에 띄워요", listOf("아래쪽 '꾸미기'에서 사진·GIF·영상을 배경으로 골라요.", "사진을 끌면 보일 부분이 바뀌고, 두 손가락으로 확대돼요. 글자도 끌어서 옮겨요.")) { ArtDecorate() },
-        Page("폰 화면에도", listOf("D-day를 열고 '폰 위젯'이나 '폰 배경화면'을 누르면 바로 놓여요.", "위젯은 밤 12시에 저절로 바뀌어요.")) { ArtPhone() },
-        Page("좋아하는 걸 모아요", listOf("달력에는 받은 달력 그림을 넣을 수 있어요.", "유튜브에서 '공유 → D-day 박물관'을 누르면 좋아하는 부분만 잘라 모아 둬요.")) { ArtCollect() },
+        Page("날짜만 정하면 끝", listOf("이름과 날짜를 정하면 D-day가 만들어져요.", "반복, 100일째 세기, 알림은 '더 정하기'에 있어요.")) { ArtAdd() },
+        Page("내 사진 위에 띄워요", listOf("홈에서 '꾸미기'를 누르고 사진·GIF·영상을 골라요.", "사진도 글자도 끌어서 옮기고, 두 손가락으로 키워요.")) { ArtDecorate() },
+        Page("폰 화면에도", listOf("D-day를 누르면 '폰 위젯'과 '폰 배경화면' 버튼이 있어요.", "위젯은 밤 12시에 저절로 바뀌어요.")) { ArtPhone() },
+        Page("좋아하는 걸 모아요", listOf("달력에는 받은 달력 그림을 넣을 수 있어요.", "유튜브에서 '공유 → D-day 박물관'을 누르면 좋아하는 부분만 모아 볼 수 있어요.")) { ArtCollect() },
         Page("알아 두면 편해요", listOf("홈에서 빈 곳을 두 번 누르면 배경만 보여요.", "목록의 ≡ 를 길게 눌러 끌면 순서가 바뀌어요.", "일주일마다 폰의 다운로드 폴더에 저절로 백업돼요.")) { ArtTips() },
     )
     val state = rememberPagerState(startPage) { pages.size }
@@ -76,7 +77,7 @@ fun GuideScreen(hasDDay: Boolean, onClose: () -> Unit, onAdd: () -> Unit, startP
             pages.indices.forEach { i -> Box(Modifier.padding(4.dp).size(8.dp).clip(CircleShape).background(if (i == state.currentPage) Ink.text else Ink.chip)) }
         }
         val label = if (!last) "다음" else if (hasDDay) "시작하기" else "첫 D-day 만들기"
-        Pill(label, { if (!last) scope.launch { state.animateScrollToPage(state.currentPage + 1) } else if (hasDDay) onClose() else onAdd() }, primary = true, modifier = Modifier.fillMaxWidth())
+        Pill(label, { if (!last) scope.launch { state.animateScrollToPage(state.currentPage + 1) } else if (hasDDay) onClose() else onAdd() }, primary = true, modifier = Modifier.fillMaxWidth(), wide = true)
         VGap(16.dp)
     }
 }
@@ -110,7 +111,7 @@ private fun ArtAdd() {
         VGap(8.dp)
         Card { Row { Text("날짜", fontSize = Size.body, modifier = Modifier.weight(1f)); Text("8월 1일 토요일", fontSize = Size.body) } }
         VGap(14.dp)
-        LineIcon(Icon.NEXT, Ink.faint, 22.dp)
+        Box(Modifier.rotate(90f)) { LineIcon(Icon.NEXT, Ink.faint, 22.dp) }
         Text("여름 휴가까지", fontSize = Size.body, modifier = Modifier.padding(top = 10.dp))
         Text("D-23", fontSize = 56.sp, fontWeight = FontWeight.Bold)
     }

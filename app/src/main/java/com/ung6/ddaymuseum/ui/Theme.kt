@@ -1,5 +1,6 @@
 package com.ung6.ddaymuseum.ui
 
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -108,7 +109,8 @@ val LocalAppFont = compositionLocalOf<FontFamily> { FontFamily.Default }
 
 @Composable
 fun AppTheme(appFont: FontFamily, content: @Composable () -> Unit) {
-    val base = TextStyle(fontFamily = appFont, color = Ink.text)
+    // 줄이 바뀔 때 낱말 가운데가 끊기지 않게 한다.
+    val base = TextStyle(fontFamily = appFont, color = Ink.text, lineBreak = LineBreak.Paragraph.copy(wordBreak = LineBreak.WordBreak.Phrase))
     val typo = Typography(
         bodyLarge = base.copy(fontSize = Size.body),
         bodyMedium = base.copy(fontSize = Size.sub),
